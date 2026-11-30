@@ -11,18 +11,18 @@
 ---
 
 ## Broadcast (intra-Vlan)
-- [ ] Test if UDP broadcast works in a V-Lan
-- [ ] Test if UDP multicast works in a V-Lan
-	- [ ] Test if multiple nodes can send on the same multicast
+- [x] Test if UDP broadcast works in a V-Lan  [completion:: 2026-11-30]
+- [x] Test if UDP multicast works in a V-Lan  [completion:: 2026-11-30]
+	- [x] Test if multiple nodes can send on the same multicast
 
 ## P2P (inter-Vlan)
-- [ ] Test if UDP works between V-Lans for p2p
-- [ ] Test if TCP works between V-lans for p2p
+- [x] Test if UDP works between V-Lans for p2p
+- [x] Test if TCP works between V-lans for p2p
 - [ ] Test for inter V-lan multicast
 
 ## Ethernet:
 - [ ] Test if ethernet maintains static IP across days
-- [ ] Test if ethernet allows sockets with wifi 
+- [ ] Test if ethernet allows sockets with wifi
 
 
 # Android
@@ -47,9 +47,12 @@
 
 ## Hardware:
 
-- [ ] Test if hardware is capable of TCP/UDP - UDP ONLY, TCP IS TOO HIGH LOAD
-	- [ ] What amount of load can it handle
-- [ ] Test if battery is long enough to not die on high traffic - USES LESS THAN 1W DURING NORMAL OPERATION, WILL LAST A COUPLE DAYS ON A 10kmAh POWERBANK BUT BETTER TO PLUG INTO A RANDOM USB PORT 
+- [x] Test if hardware is capable of TCP/UDP:
+  UDP ONLY, TCP IS TOO HIGH LOAD
+- [ ] What amount of load can it handle:
+  todo
+- [x] Test if battery is long enough to not die on high traffic:
+  USES LESS THAN 1W DURING NORMAL OPERATION, WILL LAST A COUPLE DAYS ON A 10kmAh POWERBANK BUT BETTER TO PLUG INTO A RANDOM USB PORT 
 
 ## Storage:
 

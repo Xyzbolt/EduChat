@@ -1,7 +1,7 @@
 import socket
 
 # Configuration
-LISTEN_IP = "127.0.0.1"  # Use "0.0.0.0" to listen on all network interfaces
+LISTEN_IP = "0.0.0.0"  # Use "0.0.0.0" to listen on all network interfaces
 PORT = 65432  # Port to listen on (non-privileged ports are > 1023)
 
 # Create a TCP socket (SOCK_STREAM)

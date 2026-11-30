@@ -1,7 +1,7 @@
 import socket
 
 # Configuration
-TARGET_IP = "127.0.0.1"  # IP address of the receiver
+TARGET_IP = "10.7.76.139"  # IP address of the receiver
 PORT = 65432  # Must match the receiver's port
 MESSAGE = "Hello via TCP Unicast!"
 

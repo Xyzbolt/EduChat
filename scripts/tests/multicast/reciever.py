@@ -1,41 +1,37 @@
 import socket
 import struct
 
-# Multicast configuration
-MCAST_GRP = "224.1.1.1"
+MCAST_GRP = "239.255.1.1"
 MCAST_PORT = 5007
 BUFFER_SIZE = 1024
 
+# IMPORTANT: Put the Receiver's actual University IP here (e.g., "10.7.76.139")
+# This ensures the IGMP Join request actually goes out to the University router!
+RECEIVER_IP = "10.7.76.139"
+
 
 def start_receiver():
-    # 1. Create a UDP socket
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
-
-    # 2. Allow multiple sockets to use the same PORT number
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 
-    # 3. Bind to the port on all interfaces
-    # Note: On Windows, you MUST bind to '' (all interfaces).
-    # On Linux/Mac, you can bind to MCAST_GRP, but '' works everywhere.
+    # Bind to all interfaces on the port
     sock.bind(("", MCAST_PORT))
 
-    # 4. Tell the operating system to add the socket to the multicast group
-    # on all interfaces (INADDR_ANY).
-    mreq = struct.pack("4sl", socket.inet_aton(MCAST_GRP), socket.INADDR_ANY)
+    # Tell the OS to join the multicast group SPECIFICALLY on the University network card
+    mreq = struct.pack(
+        "4s4s", socket.inet_aton(MCAST_GRP), socket.inet_aton(RECEIVER_IP)
+    )
     sock.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, mreq)
 
-    print(f"Listening for multicast on {MCAST_GRP}:{MCAST_PORT}...")
-    print("Press Ctrl+C to stop.\n")
-
+    print(
+        f"Listening for multicast on {MCAST_GRP}:{MCAST_PORT} via interface {RECEIVER_IP}..."
+    )
     try:
         while True:
-            # Receive data from the socket
             data, address = sock.recvfrom(BUFFER_SIZE)
-            message = data.decode("utf-8")
             print(
-                f"Received from {address[0]}:{address[1]} -> '{message}'"
+                f"Received from {address[0]}:{address[1]} -> '{data.decode('utf-8')}'"
             )
-
     except KeyboardInterrupt:
         print("\nReceiver stopped.")
     finally:

@@ -1,38 +1,44 @@
 import socket
+import struct
 import time
 
-# Multicast configuration (Must match the receiver)
-MCAST_GRP = "224.1.1.1"
+MCAST_GRP = "239.255.1.1"  # Use 239.x.x.x for private/lab multicast
 MCAST_PORT = 5007
+MULTICAST_TTL = 32  # MUST be > 1 to cross VLAN routers!
 
-# Time-to-live (TTL)
-# 1 = restricted to the same subnet (won't cross routers)
-# 2+ = can cross routers (if the routers are configured for multicast)
-MULTICAST_TTL = 1
+# Put the Sender computer's actual University IP here (prevents sending into WSL/Docker/VPN)
+SENDER_IP = "0.0.0.0"  # Change to your actual IP (e.g., "10.7.x.x") if you have VMs/WSL installed
 
 
 def start_sender():
-    # 1. Create a UDP socket
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
 
-    # 2. Set the Time-to-Live (TTL) for the multicast packets
-    sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, MULTICAST_TTL)
+    # Set TTL as a packed byte so it survives router hops
+    sock.setsockopt(
+        socket.IPPROTO_IP,
+        socket.IP_MULTICAST_TTL,
+        struct.pack("b", MULTICAST_TTL),
+    )
 
-    print(f"Sending multicast to {MCAST_GRP}:{MCAST_PORT}...")
-    print("Press Ctrl+C to stop.\n")
+    # Force multicast out of the specific network interface
+    if SENDER_IP != "0.0.0.0":
+        sock.setsockopt(
+            socket.IPPROTO_IP,
+            socket.IP_MULTICAST_IF,
+            socket.inet_aton(SENDER_IP),
+        )
 
+    print(
+        f"Sending multicast to {MCAST_GRP}:{MCAST_PORT} (TTL={MULTICAST_TTL})..."
+    )
     counter = 1
     try:
         while True:
             message = f"Hello Multicast World! (Packet #{counter})"
-
-            # Strings must be encoded into bytes before sending
             sock.sendto(message.encode("utf-8"), (MCAST_GRP, MCAST_PORT))
-
             print(f"Sent: '{message}'")
             counter += 1
-            time.sleep(2)  # Wait 2 seconds before sending the next message
-
+            time.sleep(2)
     except KeyboardInterrupt:
         print("\nSender stopped.")
     finally:

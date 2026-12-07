@@ -7,10 +7,11 @@ import threading
 import json
 
 def behave_as_ordinary_node(sock, broadcast_ip):
+    start_broadcast_commmunication(sock=sock, broadcast_ip=broadcast_ip)
     start_broadcast_listening(sock=sock)
     listening_thread = threading.Thread(target=start_broadcast_listening, daemon=True)
     listening_thread.start()
-    start_broadcast_commmunication(sock=sock, broadcast_ip=broadcast_ip)
+    
 
 
 
@@ -40,11 +41,11 @@ def start_broadcast_commmunication(sock, broadcast_ip):
     1
     )
     while True:
-        message = input("") 
+        message = input("Message: ") 
         message_payload = {
             "application": "educhat",
             "public_id": "user-111", #this will remain the same for life (while ip can change)
             "message_type": "communication",
             "message": message
         }   
-        sock.sendto(str(message_payload).encode(), (broadcast_ip, 6000))
+        sock.sendto(str(message_payload).encode(), (broadcast_ip, 5000))

@@ -3,7 +3,7 @@ import struct
 
 # Multicast configuration
 MCAST_GRP = "224.1.1.1"
-MCAST_PORT = 5007
+MCAST_PORT = 5000
 BUFFER_SIZE = 1024
 
 

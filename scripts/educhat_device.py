@@ -13,14 +13,14 @@ def main():
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     broadcast_ip, network_addr = get_network_info()
     print(f"network_information: {broadcast_ip, network_addr}")
-    tracker_add = ('10.21.240.149', 5000) #the trackers address
+    tracker_add = ('10.7.64.188', 5000) #the trackers address
 
     #reserving port 5001 for this socket (choosing different sockets only because were communicating on the same ip)
-    # sock.bind(('0.0.0.0', 5001))
+    sock.bind(('0.0.0.0', 5000))
     sock.settimeout(1.0)
 
     #sending connection request to tracker
-    response = connect_to_educhat(sock=sock, tracker_add=tracker_add, subnet=network_addr)
+    response = connect_to_educhat(sock=sock, tracker_add=tracker_add, subnet=str(network_addr))
     print(response)
     
     if response["role"] == "supernode":
@@ -41,6 +41,7 @@ def connect_to_educhat(sock, tracker_add, subnet):
         "message_type": "connection-request",
         "subnet": subnet
     }
+    print(f"connection_payload {connection_payload}")
 
 
     #sending the initial connection request

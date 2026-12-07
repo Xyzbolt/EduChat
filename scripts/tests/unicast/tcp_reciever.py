@@ -22,4 +22,7 @@ with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
             print(f"[TCP Receiver] Received: {data.decode('utf-8')}")
 
             # Optional: Send a reply back to the sender
+
             conn.sendall(b"Message received loud and clear!")
+
+

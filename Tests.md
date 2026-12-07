@@ -22,6 +22,7 @@
 
 ## Ethernet:
 - [ ] Test if ethernet maintains static IP across days
+  - lab 1 (10.3.33.62)
 - [ ] Test if ethernet allows sockets with wifi
 
 

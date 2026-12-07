@@ -1,7 +1,7 @@
 import socket
 
 # Configuration
-TARGET_IP = "0.0.0.0"  # IP address of the receiver
+TARGET_IP = "10.7.76.139"  # IP address of the receiver
 PORT = 5000
 MESSAGE = "A message approaches!"
 

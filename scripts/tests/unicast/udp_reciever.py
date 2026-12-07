@@ -2,7 +2,7 @@ import socket
 
 # Configuration
 LISTEN_IP = "0.0.0.0"  # Use "0.0.0.0" to listen on all interfaces
-PORT = 5000
+PORT = 65432
 
 # Create a UDP socket (SOCK_DGRAM)
 with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:

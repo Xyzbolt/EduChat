@@ -16,7 +16,7 @@ def main():
     tracker_add = ('10.7.64.188', 5000) #the trackers address
 
     #reserving port 5001 for this socket (choosing different sockets only because were communicating on the same ip)
-    sock.bind(('0.0.0.0', 5000))
+    sock.bind(('0.0.0.0', 5001))
     sock.settimeout(1.0)
 
     #sending connection request to tracker
@@ -24,7 +24,7 @@ def main():
     print(response)
     
     if response["role"] == "supernode":
-        behave_as_supernode(sock=sock, broadcast_ip=broadcast_ip, supernodes=response["supernode"])
+        behave_as_supernode(sock=sock, broadcast_ip=broadcast_ip, supernodes=response["supernodes"])
     if response["role"] == "user":
         behave_as_ordinary_node(sock=sock, broadcast_ip=broadcast_ip)
         

@@ -31,8 +31,8 @@ from collections import deque
 # ----------------------------------------------------------------------------
 # Settings (taken from educhat_device.py)
 # ----------------------------------------------------------------------------
-TRACKER_ADDR = ("10.7.64.188", 5000)   # the tracker's address
-LOCAL_PORT = 5000                      # port every EduChat device listens on
+TRACKER_ADDR = ("192.168.18.91", 5000)   # the tracker's address
+LOCAL_PORT = 5001                      # port every EduChat device listens on
 CONNECT_TIMEOUT = 10                   # seconds to wait for the tracker's reply
 
 
@@ -66,6 +66,7 @@ class EduChatNetwork:
         self.close()
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self.sock.bind(("0.0.0.0", LOCAL_PORT))
         self.sock.settimeout(1.0)   # so recvfrom never blocks forever
 
@@ -126,7 +127,11 @@ class EduChatNetwork:
         self.sock.sendto(data, ("127.0.0.1", LOCAL_PORT))
         # b) Broadcast to everyone on our subnet (what ordinary_node.py does).
         #    If we're a supernode, receive_message() will relay it onward.
-        self.sock.sendto(data, (self.broadcast_ip, LOCAL_PORT))
+
+        #for loop is only here when Burhanuddin (me) am testing on a singulaar laptop
+        #!!!!NOTE: REMOVE WHEN TESTING WITH MULTIPLE DEVICES!!!11
+        for port in range(5000, 5010):
+            self.sock.sendto(data, (self.broadcast_ip, port))
 
     # ------------------------------------------------------------------
     # 3) RECEIVE  (the UI calls this in an endless loop on its own thread)

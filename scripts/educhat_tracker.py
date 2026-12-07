@@ -1,78 +1,75 @@
-#this script will act as the tracker, simplified for testing the supernode and normal node code
-
+#this script acts as the tracker, simplified for testing the supernode and normal node code
 import socket
-import threading
 import json
 
+TRACKER_PORT = 5000
+
 sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-
-
-sock.bind(('0.0.0.0', 5000))
+sock.bind(('0.0.0.0', TRACKER_PORT))
+sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 sock.settimeout(1.0)
-connected_devices = []
 
-supernodes = {}
+connected_devices = {}   # public_id -> {"subnet", "supernode", "device_addr"}  (keyed by id so retries don't create duplicates)
+supernodes = {}          # subnet -> (ip, port) of that subnet's supernode
+supernode_ids = {}       # subnet -> public_id of that subnet's supernode
 
 
 def main():
-    start_listening_for_connections()
+    print(f"Tracker listening on port {TRACKER_PORT}...")
+    try:
+        start_listening_for_connections()
+    except KeyboardInterrupt:       # Ctrl+C anywhere in the loop (not just inside recvfrom)
+        print("\nShutting down...")
 
-def start_listening_for_connections(sock=sock):
-    print("Tracker listening on port 5000...")
+
+def start_listening_for_connections():
     while True:
-        connection_response_payload_supernode = {}
-        connection_response_payload_user = {}
-        
         try:
-            data, node_addr = sock.recvfrom(1024)
-            message_str = data.decode("utf-8")
-            payload = json.loads(message_str)
+            data, node_addr = sock.recvfrom(4096)
+            payload = json.loads(data.decode("utf-8"))
             print(payload)
-            if isinstance(payload, dict) and payload.get("application") == "educhat" and payload.get("message_type") == "connection-request":
-                subnet = payload.get("subnet")
-
-                if supernodes.get(subnet) == None:  #have to change this because supernodes is now a list of dicts, with the key as the index
-                    supernodes[subnet] = node_addr
-                    connected_devices.append({
-                        "public_id": payload.get("public_id"),
-                        "supernode": True,
-                        "subnet": subnet,
-                        "device_addr": node_addr
-                    })
-                    connection_response_payload_supernode = {
-                        "application": "educhat",
-                        "role": "supernode",
-                        "supernodes": supernodes, #list of all supernode addresses   
-                    }
-                    sock.sendto(json.dumps(connection_response_payload_supernode).encode('utf-8'), node_addr)
-                else:
-                    connected_devices.append({
-                        "public_id": payload.get("public_id"),
-                        "supernode": False,
-                        "subnet": subnet,
-                        "device_addr": node_addr
-                    })
-                    connection_response_payload_user = {
-                        "role": "ordinary_node",
-                    }
-                    sock.sendto(json.dumps(connection_response_payload_user).encode(), node_addr)
-                print(f"{payload["public_id"]} with ip {node_addr} is now connected to educhat")
-            else:
-                print("not a dict or something")
         except socket.timeout:
-                         continue
-        except KeyboardInterrupt:
-            print("\nShutting down...")
-            break
+            continue
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            continue   # ignoring unrelated traffic
 
-        except (UnicodeDecodeError, json.JSONDecodeError, KeyError):
-            #ignoring unrelated broadcasts
+        if not (isinstance(payload, dict)
+                and payload.get("application") == "educhat"
+                and payload.get("message_type") == "connection-request"):
             continue
 
+        subnet = payload.get("subnet")
+        public_id = payload.get("public_id")
+        if not subnet or not public_id:      # ignore malformed requests
+            continue
 
-def ping_supernodes(supernodes: dict):
-    for supernode in supernodes.items:
-        supernode_addr = supernode
+        # A device becomes the supernode if its subnet has none yet, OR if it
+        # already IS that subnet's supernode (UDP retry / app restart). Without
+        # the second check, a retried request would demote the real supernode.
+        is_supernode = subnet not in supernodes or supernode_ids[subnet] == public_id
+
+        if is_supernode:
+            supernodes[subnet] = node_addr       # refresh the address (it may have changed)
+            supernode_ids[subnet] = public_id
+            response = {
+                "application": "educhat",
+                "role": "supernode",
+                "supernodes": supernodes,         # key name matches what the device code reads
+            }
+        else:
+            response = {
+                "application": "educhat",        # the device ignores replies without this
+                "role": "user",                  # the device code checks for "user"
+            }
+
+        connected_devices[public_id] = {
+            "subnet": subnet,
+            "supernode": is_supernode,
+            "device_addr": node_addr,
+        }
+        sock.sendto(json.dumps(response).encode("utf-8"), node_addr)
+        print(f"{public_id} at {node_addr} connected as {response['role']}")
+
 
 if __name__ == "__main__":
     main()

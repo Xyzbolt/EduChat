@@ -31,7 +31,7 @@ from collections import deque
 # ----------------------------------------------------------------------------
 # Settings (taken from educhat_device.py)
 # ----------------------------------------------------------------------------
-TRACKER_ADDR = ("192.168.18.91", 5000)   # the tracker's address
+TRACKER_ADDR = ("10.7.76.227", 5000)   # the tracker's address
 LOCAL_PORT = 5001                      # port every EduChat device listens on
 CONNECT_TIMEOUT = 10                   # seconds to wait for the tracker's reply
 

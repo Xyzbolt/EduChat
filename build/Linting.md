@@ -31,8 +31,8 @@ always use git merge for the branches, make sure to resolve all branches by the 
 ---
 
 1.  Markdowns
-Use markdowns where given for the structure, and logic. If changes are needed add them to the end of the markdown with an explanation and code point (file name and line number)
-2. Structure and logic
+Use markdowns where given for the structure, logic, and style. If changes are needed add them to the end of the markdown with an explanation and code point (file name and line number)
+2. Structure, logic and style
 if you change the given logic, always add it to the end of the .md. It may or may not be approved on next run. Also, if a new md is needed write it as *_ai.md.
 3. Todo.md
 keep a todo list and work with it, also add the commit code that completed a list item.

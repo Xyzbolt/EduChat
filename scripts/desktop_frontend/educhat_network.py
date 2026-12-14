@@ -31,7 +31,7 @@ from collections import deque
 # ----------------------------------------------------------------------------
 # Settings (taken from educhat_device.py)
 # ----------------------------------------------------------------------------
-TRACKER_ADDR = ("10.7.76.227", 5000)   # the tracker's address
+TRACKER_ADDR = ("10.7.76.88", 5000)   # the tracker's address
 LOCAL_PORT = 5001                      # port every EduChat device listens on
 CONNECT_TIMEOUT = 10                   # seconds to wait for the tracker's reply
 
@@ -98,7 +98,8 @@ class EduChatNetwork:
                     and payload.get("application") == "educhat"
                     and "role" in payload):
                 self.role = payload["role"]
-                self.supernodes = payload.get("supernode") or {}
+                self.supernodes = payload.get("supernodes") or {}
+                print(f"supernode list: {self.supernodes}")
                 return payload
 
         self.close()
@@ -163,12 +164,14 @@ class EduChatNetwork:
             if not self._is_new(payload.get("message_id")):
                 return None
             if self.role == "supernode":
+                print("message recieved: broadcasting")
                 self._send_to_other_supernodes(payload)
             return self._to_ui_dict(payload)
 
         # A supernode in ANOTHER subnet asking us to broadcast a message to ours
         if kind == "broadcast-request" and self.role == "supernode":
             inner = payload.get("payload")
+            print(payload)
             if isinstance(inner, dict) and self._is_new(inner.get("message_id")):
                 self.sock.sendto(json.dumps(inner).encode(),
                                  (self.broadcast_ip, LOCAL_PORT))
@@ -186,7 +189,9 @@ class EduChatNetwork:
             "message_type": "broadcast-request",
             "payload": payload,
         }).encode()
-        for addr in self.supernodes.values():     # {name: (ip, port)} from the tracker
+        print(f"in send to other supernodes: {payload}")
+        for addr in self.supernodes.values():
+            print(f"sending message to {addr} supernode")     # {name: (ip, port)} from the tracker
             self.sock.sendto(relay, tuple(addr))
 
     def _is_new(self, message_id):

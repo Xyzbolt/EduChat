@@ -48,6 +48,7 @@ def start_listening_for_connections():
         # the second check, a retried request would demote the real supernode.
         is_supernode = subnet not in supernodes or supernode_ids[subnet] == public_id
 
+        print(f"is this subnet a supernode: {is_supernode}")
         if is_supernode:
             supernodes[subnet] = node_addr       # refresh the address (it may have changed)
             supernode_ids[subnet] = public_id

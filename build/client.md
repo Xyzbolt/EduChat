@@ -168,7 +168,7 @@ Rules:
    2. Sign it and verify the serialized size. A group message must be at most 800 bytes; text is capped at 350 UTF-8 bytes.
    3. Store it locally with state `sent`.
    4. Broadcast it to port 5001 on the subnet broadcast address.
-   5. For `university`, require a non-null local supernode. Wait up to 2 seconds for `relay-ack` from the local supernode. Accept it only when `public_id` is the local supernode and `ack_message_id` matches this message. A missing ack starts `supernode-check` with the tracker, rate-limited to one check per 10 seconds.
+   5. For `university`, require a non-null local supernode. Wait up to 2 seconds for `relay-ack` from the local supernode. Accept it only when `public_id` is the local supernode and `ack_message_id` matches this message. A missing ack starts `supernode-check` with the tracker, rate-limited to one check per 10 seconds. Wait up to 3 seconds for `supernode-check-response`; `alive: false` clears `local_supernode` until a `supernode-update` arrives.
 3. Receiving
    1. Verify the signature and the sender's `seq` window.
    2. Drop a `group-message` whose source address is outside the local subnet.
@@ -184,12 +184,12 @@ Rules:
 5. History
    1. The supernode stores the last 200 messages per channel.
    2. A node requests history after registering or changing subnets. A supernode skips this step for its own subnet.
-   3. Verify the response signature and that `public_id` is the local supernode. Merge by message ID, not by timestamp.
+   3. Verify the response signature and that `public_id` is the local supernode. Merge by message ID, not by timestamp. Historical messages bypass the 64-packet `seq` window and rely on the seen-message window.
    4. Two failed history attempts trigger `supernode-check`.
 6. Recovery
    1. Every 60 seconds, a supernode broadcasts an `inventory` for each channel in chunks of up to 10 IDs.
    2. A node accepts an `inventory` only from its local supernode, verifies the signature, collects the chunks by `inventory_id`, compares IDs, and sends `nack` with up to 20 missing IDs.
-   3. The supernode replies with one `recovery-response` per message. The node accepts it only from the local supernode and verifies the inner `group-message` signature.
+   3. The supernode replies with one `recovery-response` per message. The node accepts it only from the local supernode and verifies the inner `group-message` signature. The recovered message bypasses the 64-packet `seq` window and is deduplicated by `message_id`.
    4. If more than 20 are missing, the node uses TCP history instead.
 
 # DMs
@@ -219,7 +219,7 @@ Rules:
    3. `delivered`: direct ack received.
    4. `failed`: lookup failed, peer unavailable, or send error.
 5. Limits
-   1. Text is capped at 384 UTF-8 bytes. The serialized DM packet is capped at 1100 bytes.
+   1. Text is capped at 384 UTF-8 bytes. The serialized DM packet is capped at 1200 bytes.
    2. Both participants must be online. Offline delivery is not implemented in this build.
 6. Requests
    1. Incoming requests are stored in a Requests tab.

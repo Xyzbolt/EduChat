@@ -70,7 +70,8 @@ Implementations must pass the shared canonical-JSON vector in Tests.md before in
 3. `highest_seq` is persisted per sender. The bitmap may be rebuilt in memory after a restart.
 4. `message_id` is also checked against a 20,000-entry seen window. This catches duplicates from senders that reset local state and duplicates of embedded messages.
 5. Timestamps are display and history metadata. They are never used for security decisions because there is no trusted time source on the LAN. Replay protection is `seq` plus the seen window.
-6. The tracker stores `last_seq` per row and rejects a `connection-confirm` with a lower value. An equal value from the same source and within the challenge lifetime is an idempotent retry.
+6. The tracker stores `last_seq` per row and rejects a `connection-confirm` with a lower value. An equal value from the same source and within the challenge lifetime is an idempotent retry: it must carry the same `public_id`, challenge, and `seq`, and the tracker returns the cached response. A different confirm with a used challenge is rejected.
+7. `history-response` items and the inner `group-message` of a `recovery-response` are historical and may be older than the live `seq` window. They bypass the sliding window and are accepted only after signature verification and a `SeenMessage` check by `message_id`. The outer `recovery-response` packet is a live device packet and still uses `seq`.
 
 ## Size limits
 
@@ -80,11 +81,11 @@ Implementations must pass the shared canonical-JSON vector in Tests.md before in
 | Group text | 350 UTF-8 bytes |
 | Serialized `group-message` | 800 bytes |
 | DM text | 384 UTF-8 bytes |
-| Serialized DM packet | 1100 bytes |
+| Serialized DM packet | 1200 bytes |
 | Display name | 32 UTF-8 bytes |
 | Bio | 200 UTF-8 bytes |
 | File name | 255 UTF-8 bytes |
-| `supernode-update` entries per chunk | 6 |
+| `supernode-update` entries per chunk | 5 |
 | `inventory` IDs per chunk | 10 |
 | `nack` missing IDs | 20 |
 
@@ -237,7 +238,7 @@ The device envelope supplies `public_id`, `timestamp_ms`, `seq`, and `signature`
 | `map_epoch` | int | Current map epoch |
 | `expires_in_ms` | int | Challenge lifetime, currently 10000 |
 
-The tracker binds the challenge to the source IP, `request_nonce`, and `public_id`, keeps at most 64 outstanding challenges, and discards expired entries. When all 64 slots are live, the oldest is replaced. The response is signed with the pinned tracker key.
+The tracker binds the challenge to the source IP, `request_nonce`, and `public_id`, keeps at most 64 outstanding challenges, and discards expired entries. When all 64 slots are live, the oldest is replaced. A challenge becomes `used` when its first valid `connection-confirm` is accepted. The used entry and the resulting `connection-response` are retained until the challenge expires. An identical retry (same `public_id`, challenge, `seq`, and source IP) returns the cached response; a different confirm with a used challenge is rejected. The response is signed with the pinned tracker key.
 
 ### connection-confirm
 
@@ -251,7 +252,7 @@ The tracker binds the challenge to the source IP, `request_nonce`, and `public_i
 | `prefix` | int | Prefix length, 8 to 30 |
 | `listen_port` | int | Must be 5001 |
 
-The device must send tracker traffic from the same UDP 5001 socket that receives peer traffic. The tracker stores the source IP and source port; `listen_port` must match the source port and is rejected otherwise. This removes the ephemeral-port ambiguity.
+The device must send tracker traffic from the same UDP 5001 socket that receives peer traffic. The tracker stores the source IP and source port; `listen_port` must match the source port and is rejected otherwise. This removes the ephemeral-port ambiguity. An identical retry of an accepted `connection-confirm` (same challenge, `seq`, and source) is answered from the cached `connection-response`. A confirm that reuses a consumed challenge with any different field is rejected.
 
 ### connection-response
 
@@ -418,7 +419,7 @@ Rate limit: one check per node per 10 seconds.
 | `local_supernode` | object or null | Current entry for the requester's subnet |
 | `tracker_boot_id` | int | Current tracker boot |
 
-If `alive` is false and an election succeeds, a `supernode-update` follows. If no candidate accepts, `local_supernode` is null.
+If `alive` is false, the tracker sends this response immediately with `local_supernode: null` and then runs the election. A `supernode-update` follows with the elected supernode or `subnet-empty`. A node that receives `alive: false` stops using the old supernode and waits for the update or its next registration response.
 
 ### supernode-probe
 
@@ -454,7 +455,7 @@ Tracker to a candidate after the current supernode fails a probe.
 | `request_nonce` | string | UUIDv4 chosen by the tracker |
 | `tracker_boot_id` | int | Current tracker boot |
 
-The candidate has 2 seconds to answer. A timeout or decline moves to the next candidate. At most five candidates are tried per check. The failed supernode is not offered the role in the same election. The tracker records which candidate received the offer, accepts only that candidate's `public_id` from its registered address during the 2-second window, and clears the offer on accept or timeout.
+The candidate has 2 seconds to answer. A timeout moves to the next candidate. At most five candidates are tried per check. The failed supernode is not offered the role in the same election. The tracker records which candidate received the offer, accepts only that candidate's `public_id` from its registered address during the 2-second window, and clears the offer on accept or timeout.
 
 ### supernode-accept
 
@@ -519,7 +520,7 @@ Sent by the tracker to all supernodes, to recently contacted devices in the affe
 
 Rules:
 
-1. A chunk carries at most 6 entries and must stay under 1200 bytes.
+1. A chunk carries at most 5 entries and must stay under 1200 bytes.
 2. The tracker signs each chunk once, not once per recipient, and sends chunks through a paced TX queue 50 ms apart. The handler never sleeps.
 3. Receivers assemble chunks by `update_id` and `chunk_index`. A supernode replaces its full map, and a normal node replaces its local subnet entry, only after all chunks arrive, the signature verifies, and `map_epoch` is newer than the cached value for the same `tracker_boot_id`.
 4. A normal node uses the update only to keep `local_supernode` current; a supernode keeps the full map.
@@ -571,7 +572,7 @@ The supernode accepts a `nack` only when `target_id` is its own public ID and th
 Rules:
 
 1. The supernode sends one `recovery-response` datagram per requested ID.
-2. The requester accepts it only when `public_id` is its local supernode and verifies the inner `group-message` signature.
+2. The requester accepts it only when `public_id` is its local supernode and verifies the inner `group-message` signature. The inner message bypasses the 64-packet `seq` window and is deduplicated by `message_id`.
 3. The serialized `group-message` is at most 800 bytes, so the wrapper stays under 1200 bytes.
 4. If more than 20 messages are missing, the node uses TCP history instead.
 
@@ -715,7 +716,7 @@ Rules:
 2. For files, `payload_size` must match `size` from the accepted offer. For avatars, it must match `avatar_size` from the profile.
 3. The receiver computes SHA-256 while streaming and compares it before accepting a file or avatar.
 4. A connection is closed after one frame; retries open a new connection.
-5. History responses are signed by the supernode; every included group message is independently signed too. The requester verifies both and checks that the response `public_id` is the local supernode.
+5. History responses are signed by the supernode; every included group message is independently signed too. The requester verifies both, checks that the response `public_id` is the local supernode, and deduplicates included messages by `message_id`. Included messages bypass the 64-packet `seq` window because they are historical.
 6. The supernode verifies the history request signature and serves it only when the source IP belongs to its subnet. `channels` may contain only `vlan` and `university`.
 7. File and avatar transfers use a 30-second idle read/write timeout. File offers expire after 10 minutes, with 2 minutes of clock skew allowed.
 8. Avatars are capped at 256 KB and verified against `avatar_hash`. The requester checks that `avatar-transfer` comes from the peer it asked.
@@ -740,4 +741,4 @@ struct DeviceRecord {
 } __attribute__((packed));
 ```
 
-Packed size: 92 bytes. The registry is an open-addressing hash table allocated from a RAM arena at boot. `registry_capacity` is `arena_bytes / 92`, reported in `connection-response`; there is no fixed 500-device constant and no flash-backed storage.
+Packed size: 92 bytes. The registry is an open-addressing hash table allocated from a RAM arena at boot. `registry_capacity` is `arena_bytes / 92`, reported in `connection-response`; there is no fixed 500-device constant and no flash-backed storage. An empty slot has an all-zero `signing_key`; backward-shift deletion avoids tombstones and a separate slot-state array.

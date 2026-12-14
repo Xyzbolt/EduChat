@@ -42,10 +42,11 @@
 - [ ] A 350-byte group message whose JSON escaping would exceed 800 bytes is rejected by the sender
 - [ ] A `broadcast-request` wrapping a maximum 800-byte group message stays under 1200 bytes
 - [ ] A `recovery-response` wrapping a maximum group message stays under 1200 bytes
-- [ ] A 384-byte DM stays under 1100 bytes
+- [ ] A 384-byte DM with a 32-byte ASCII display name stays under 1200 bytes
+- [ ] A DM whose serialized packet would exceed 1200 bytes is rejected by the sender
 - [ ] An `inventory` with 10 IDs stays under 1200 bytes
 - [ ] A `nack` with 20 IDs stays under 1200 bytes
-- [ ] A `supernode-update` chunk with 6 entries stays under 1200 bytes
+- [ ] A `supernode-update` chunk with 5 entries and a `request_nonce` stays under 1200 bytes
 - [ ] The sender refuses an oversized datagram instead of fragmenting it
 
 ## Replay and ordering:
@@ -54,7 +55,12 @@
 - [ ] An out-of-order `seq` inside the 64-packet window is accepted once
 - [ ] A `seq` older than the window is dropped
 - [ ] A replayed message ID is dropped against the 20,000-entry seen window
+- [ ] A recovered group message older than the 64-packet `seq` window is accepted after signature and `SeenMessage` checks
+- [ ] A history-response item older than the 64-packet `seq` window is accepted after signature and `SeenMessage` checks
+- [ ] A duplicate recovered message ID is dropped
 - [ ] A replayed `connection-confirm` with an old challenge or the wrong `public_id` is rejected
+- [ ] An identical `connection-confirm` retry returns the cached `connection-response`
+- [ ] A different `connection-confirm` reusing a consumed challenge is rejected
 - [ ] A `connection-confirm` with `seq < last_seq` is rejected
 
 ## Discovery and registration:
@@ -75,8 +81,11 @@
 - [ ] A `university` message gets `relay-ack` from the local supernode
 - [ ] A missing `relay-ack` triggers one rate-limited `supernode-check`
 - [ ] A `supernode-probe` timeout starts an election
+- [ ] A second `supernode-check` for the same subnet is coalesced while a probe or election is active
+- [ ] `supernode-check-response` with `alive: false` arrives immediately and the result follows in `supernode-update`
 - [ ] A `supernode-check` naming a device that is not the subnet's supernode is dropped
 - [ ] `supernode-offer` / `supernode-accept` promotes the next candidate
+- [ ] A registration in a subnet with an election in progress is assigned `user`, not `supernode`
 - [ ] The failed supernode is not offered the role in the same election
 - [ ] `map_epoch` increases on every map change
 - [ ] A supernode with an old map recovers with `map-request`

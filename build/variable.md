@@ -142,7 +142,7 @@ This file records names that must stay consistent across Python, Dart, Kotlin, a
 | `GROUP_TEXT_MAX` | 350 | UTF-8 bytes |
 | `GROUP_MESSAGE_MAX` | 800 | Serialized bytes |
 | `DM_TEXT_MAX` | 384 | UTF-8 bytes |
-| `DM_PACKET_MAX` | 1100 | Serialized bytes |
+| `DM_PACKET_MAX` | 1200 | Serialized bytes |
 | `DISPLAY_NAME_MAX` | 32 | UTF-8 bytes |
 | `BIO_MAX` | 200 | UTF-8 bytes |
 | `FILE_NAME_MAX` | 255 | UTF-8 bytes |
@@ -152,7 +152,7 @@ This file records names that must stay consistent across Python, Dart, Kotlin, a
 | `INVENTORY_INTERVAL_MS` | 60000 | Inventory period |
 | `INVENTORY_CHUNK_GAP_MS` | 50 | Inventory chunk pacing |
 | `NACK_MAX_IDS` | 20 | IDs per NACK |
-| `SUPERNODE_UPDATE_ENTRIES_PER_CHUNK` | 6 | Map entries per update datagram |
+| `SUPERNODE_UPDATE_ENTRIES_PER_CHUNK` | 5 | Map entries per update datagram |
 | `SUPERNODE_UPDATE_GAP_MS` | 50 | TX pacing |
 | `SEEN_WINDOW` | 20000 | Message IDs retained |
 | `SEQ_WINDOW` | 64 | Replay bitmap size |
@@ -173,6 +173,7 @@ This file records names that must stay consistent across Python, Dart, Kotlin, a
 | `SUPERNODE_OFFER_TIMEOUT_MS` | 2000 | Offer wait |
 | `SUPERNODE_MAX_CANDIDATES` | 5 | Offers per check |
 | `SUPERNODE_CHECK_INTERVAL_MS` | 10000 | Per-node check rate limit |
+| `SUPERNODE_CHECK_TIMEOUT_MS` | 3000 | Client wait for the check response |
 | `MAP_REQUEST_INTERVAL_MS` | 10000 | Per-supernode map request rate limit |
 | `REGISTRY_ARENA_BYTES` | 65536 | RAM arena, about 712 rows |
 | `REGISTRY_RECORD_BYTES` | 92 | Packed DeviceRecord |

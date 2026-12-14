@@ -72,6 +72,7 @@ Rules:
 7. The supernode map is `subnet -> (public_id, ip, port)` and is derived from the registry flags. It holds at most 64 subnets; a registration for a 65th subnet is rejected with `registry-full`, reason `subnet-limit`.
 8. `first_seq` is assigned from a boot-local counter when a device first registers. It is not a wall-clock value. `last_seq` is used to reject replayed registrations.
 9. All ages are monotonic. There is no NTP, no RTC, and no `tracker_time` field.
+10. An empty slot has `signing_key` all zero; no valid Ed25519 public key is all zero. Deletion uses backward-shift deletion, so there are no tombstones and no separate per-slot state byte. The 64 KiB arena holds only the 92-byte rows; table metadata such as capacity and used count is separate and small.
 
 # Presence
 ---
@@ -97,21 +98,23 @@ All packets are UDP and are defined in packets.md.
    3. `connection-confirm` carries the challenge, encryption key, subnet, prefix, and listen port. The tracker verifies the signature, the challenge and its bound `public_id`, `seq > last_seq` (or an idempotent equal retry from the same source), and the source address.
    4. `connection-response` returns role, subnet, local supernode, `map_epoch`, `tracker_boot_id`, `registry_capacity`, and `registry_used`.
    5. A supernode receives the full map in chunked `supernode-update` packets with reason `initial` immediately after registration.
-   6. Retries use a fresh challenge. A device keeps its role while its subnet is unchanged; a new subnet is treated as a fresh registration and may trigger an election for the old subnet.
+   6. Retries use a fresh challenge and a higher `seq`. A client that only lost the response may resend the identical `connection-confirm` once; the tracker returns the cached `connection-response`. A different confirm with an already-used challenge is rejected.
+   7. A device keeps its role while its subnet is unchanged; a new subnet is treated as a fresh registration and may trigger an election for the old subnet.
 2. Lookup
    1. `lookup-request` carries `target_id` and `request_nonce`.
    2. `lookup-response` returns `found`, `target_id`, encryption key, address, subnet, `is_supernode`, `last_contact_age_ms`, `map_epoch`, and the requester's `local_supernode`.
    3. Unknown target: `found: false`; the tracker does not guess.
 3. Supernode selection
-   1. A first registration in an empty subnet is assigned `supernode` immediately; the response names the device itself as `local_supernode`.
-   2. On a `supernode-check`, the tracker verifies that `supernode_id` is the current supernode for the requester's subnet; otherwise it drops the check. It sends `supernode-probe` to that registered address and waits 2 seconds for `supernode-probe-response`. It accepts only a response whose `public_id` equals `supernode_id` and echoes the nonce.
+   1. A first registration in an empty subnet is assigned `supernode` immediately; the response names the device itself as `local_supernode`. While an election is in progress for that subnet, a new registration is assigned `user` and does not auto-promote.
+   2. On a `supernode-check`, the tracker verifies that `supernode_id` is the current supernode for the requester's subnet; otherwise it drops the check. Only one probe or election per subnet runs at a time; a second check for the same subnet is coalesced into the active one. The tracker sends `supernode-probe` to the registered address and waits 2 seconds for `supernode-probe-response`. It accepts only a response whose `public_id` equals `supernode_id` and echoes the nonce.
    3. If the probe answers, the tracker returns `supernode-check-response` with `alive: true` and the current map epoch.
-   4. If the probe fails, the tracker clears the role, increments `map_epoch`, and offers the role to candidates in `first_seq` order, breaking ties by smallest `signing_key`. The failed supernode is excluded from this election. Each candidate has 2 seconds to send `supernode-accept`; at most five candidates are tried. The tracker accepts only the offered candidate's `public_id` from that candidate's registered address during the 2-second window, and clears the offer on accept or timeout.
-   5. On acceptance, the tracker sets the flag and sends `supernode-update` with reason `elected` to all supernodes, to recently contacted devices in the subnet, and to the requester.
-   6. If no candidate accepts, the tracker removes the subnet entry and sends `supernode-update` with reason `subnet-empty`.
+   4. If the probe fails, the tracker marks the election in progress, clears the role, increments `map_epoch`, and sends the requester a `supernode-check-response` with `alive: false` and `local_supernode: null` before starting the offer loop. The requester does not wait for the election result in this response.
+   5. The tracker offers the role to candidates in `first_seq` order, breaking ties by smallest `signing_key`. The failed supernode is excluded from this election. Each candidate has 2 seconds to send `supernode-accept`; at most five candidates are tried. The tracker accepts only the offered candidate's `public_id` from that candidate's registered address during the 2-second window, and clears the offer on accept or timeout.
+   6. On acceptance, the tracker sets the flag, clears the election state, and sends `supernode-update` with reason `elected` to all supernodes, to recently contacted devices in the subnet, and to the requester.
+   7. If no candidate accepts, the tracker removes the subnet entry, clears the election state, and sends `supernode-update` with reason `subnet-empty`.
 4. Map updates
    1. `supernode-update` is pushed to all supernodes, to devices in the affected subnet whose `last_contact_age_ms` is at most 10 minutes, and to the requester.
-   2. Chunks carry at most 6 entries, are signed once, and are paced through a FreeRTOS TX queue 50 ms apart.
+   2. Chunks carry at most 5 entries, are signed once, and are paced through a FreeRTOS TX queue 50 ms apart.
    3. `reason` is `initial`, `elected`, `subnet-empty`, or `map-request`.
    4. A supernode with an old or incomplete map sends `map-request`; the tracker resends the full map with the requester's nonce. A full-map push goes only to supernodes; a normal node receives only its own subnet entry.
 5. Discovery
@@ -128,9 +131,9 @@ All packets are UDP and are defined in packets.md.
 1. Registration
    1. `connection-request` and `connection-confirm` carry a signature over the canonical payload.
    2. The tracker verifies the signature before inserting or updating a row.
-   3. The challenge is single-use, bound to the source IP, `request_nonce`, and `public_id`, and expires after 10 seconds. This blocks replay across tracker reboots, where `last_seq` is lost.
+   3. The challenge is single-use, bound to the source IP, `request_nonce`, and `public_id`, and expires after 10 seconds. A used challenge is retained until expiry with its cached response so an identical retry is idempotent; any different confirm is rejected. This blocks replay across tracker reboots, where `last_seq` is lost.
    4. The tracker verifies `subnet/prefix` against the source address and rejects host bits, prefix lengths outside 8-30, `0.0.0.0/8`, loopback, link-local, multicast, and reserved ranges.
-   5. A `connection-confirm` with `seq < last_seq` is rejected. An equal `seq` from the same source inside the challenge window returns the previous `connection-response` without changing the row.
+   5. A `connection-confirm` with `seq < last_seq` is rejected. A `connection-confirm` with `seq == last_seq` from the same source and inside the challenge lifetime is accepted only when it is identical to the confirm that consumed the challenge; the tracker returns the cached response without changing the row.
    6. Treat more than one change of claimed `subnet/prefix` from the same source within 10 seconds as abuse and reject the registration.
 2. Requests
    1. Verify the signature on every `lookup-request`, `supernode-check`, `map-request`, and `supernode-accept` before acting or refreshing `last_contact_ms`.

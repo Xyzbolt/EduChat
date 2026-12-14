@@ -250,7 +250,7 @@ The device envelope supplies `public_id`, `timestamp_ms`, `seq`, and `signature`
 | `map_epoch` | int | Current map epoch |
 | `expires_in_ms` | int | Challenge lifetime, currently 10000 |
 
-The tracker binds the challenge to the source IP, `request_nonce`, and `public_id`, keeps at most 64 outstanding challenges, and discards expired entries. When all 64 slots are live, the oldest is replaced. A challenge becomes `used` when its first valid `connection-confirm` is accepted. The used entry and the resulting `connection-response` are retained until the challenge expires. An identical retry (same `public_id`, challenge, `seq`, and source IP) returns the cached response; a different confirm with a used challenge is rejected. The response is signed with the pinned tracker key.
+The tracker binds the challenge to the source IP, `request_nonce`, and `public_id`, keeps at most 64 outstanding challenges, and discards expired entries. When all 64 slots are live, the oldest entry, used or unused, is replaced. A challenge becomes `used` when its first valid `connection-confirm` is accepted. The used entry and the resulting `connection-response` are retained until the challenge expires or the table evicts that entry under pressure. An identical retry (same `public_id`, challenge, `seq`, and source IP) returns the cached response; a different confirm with a used challenge is rejected. If the challenge was evicted, the retry is rejected and the client restarts with a fresh challenge and a higher `seq`. The response is signed with the pinned tracker key.
 
 ### connection-confirm
 

@@ -95,7 +95,7 @@ All packets are UDP and are defined in packets.md.
 
 1. Registration
    1. `connection-request` carries the public ID, a `request_nonce`, `seq`, and a signature.
-   2. `connection-challenge` binds a random 16-byte challenge to the source IP, `request_nonce`, and `public_id` for 10 seconds. When all 64 slots are live, the oldest is replaced.
+   2. `connection-challenge` binds a random 16-byte challenge to the source IP, `request_nonce`, and `public_id` for 10 seconds. When all 64 slots are live, the oldest entry, used or unused, is replaced. An evicted challenge can no longer be retried.
    3. `connection-confirm` carries the challenge, encryption key, subnet, prefix, and listen port. The tracker verifies the signature, the challenge and its bound `public_id`, `seq > last_seq` (or an idempotent equal retry from the same source), and the source address.
    4. `connection-response` returns role, subnet, local supernode, `map_epoch`, `tracker_boot_id`, `registry_capacity`, and `registry_used`.
    5. A supernode receives the full map in chunked `supernode-update` packets with reason `initial` immediately after registration.

@@ -131,7 +131,7 @@ Rules:
    4. Send `connection-request` to each candidate. Accept the first `connection-challenge` that verifies against the pinned tracker key and echoes the right nonce.
 3. Registration
    1. `connection-request` -> `connection-challenge` -> `connection-confirm` -> `connection-response`.
-   2. Retry a lost `connection-request` or `connection-challenge` every second for 10 seconds, with a fresh challenge each time. If a `connection-confirm` was sent but the response was lost, resend the identical confirm once; otherwise restart with a fresh challenge and a higher `seq`.
+   2. Retry a lost `connection-request` or `connection-challenge` every second for 10 seconds, with a fresh challenge each time. If a `connection-confirm` was sent but the response was lost, resend the identical confirm once; if that retry also gets no response, restart with a fresh challenge and a higher `seq`.
    3. On `registry-full`, show network busy and wait `retry_after_ms` before retrying. `arena-full` clears after eviction; `subnet-limit` clears only when a subnet entry leaves the map.
    4. Store the role, local supernode, `map_epoch`, and `tracker_boot_id`. If `local_supernode` is null, `university` sending is disabled until a later lookup or update provides one.
    5. Apply `supernode-update` chunks for the local subnet. A supernode assembles the full map. If the local subnet has no entry, clear `local_supernode` and disable `university` sending until a later update or lookup.

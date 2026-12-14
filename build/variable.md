@@ -188,6 +188,7 @@ This file records names that must stay consistent across Python, Dart, Kotlin, a
 | `DM_REQUEST_RETRY_MS` | 5000 | One automatic `dm-request` retry |
 | `DM_REQUEST_TIMEOUT_MS` | 65000 | Requester gives up after the last send |
 | `DM_REQUEST_TTL_MS` | 60000 | Receiver's pending request expiry |
+| `DM_ACK_TIMEOUT_MS` | 5000 | Sender marks an unacknowledged message failed |
 | `MAP_REQUEST_INTERVAL_MS` | 10000 | Per-supernode map request rate limit |
 | `REGISTRY_ARENA_BYTES` | 65536 | RAM arena, about 712 rows |
 | `REGISTRY_RECORD_BYTES` | 92 | Packed DeviceRecord |

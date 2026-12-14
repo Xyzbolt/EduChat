@@ -209,14 +209,14 @@ Rules:
    3. If no response arrives within 65 seconds of the last send, mark the conversation `unavailable` and ignore any later response. There is one automatic retry only. The user may start over manually; nothing is queued.
    4. The receiver sees one incoming request per peer and accepts or declines. It sends `dm-response` with the current `request_message_id`. A retry whose `retry_of` matches an already-answered request gets the cached decision; a new request with `retry_of: null` after a decline is shown again.
    5. The requester matches `request_message_id` to the current outstanding ID before changing state. Both sides create an `active` conversation on accept.
-   6. The user may cancel a pending request. The conversation becomes `unavailable`, the request ID is no longer outstanding, and a late response is ignored. No cancel packet is sent.
+   6. The user may cancel a pending request. The conversation becomes `unavailable`, the request ID is no longer outstanding, and a late response is ignored. No cancel packet is sent, so the receiver may still show the request until its 60-second expiry. An accept sent after the cancel is ignored; the receiver's first message then stays unacknowledged and is marked failed.
    7. An unanswered incoming request expires after 60 seconds and becomes `declined`. Accept and decline are disabled after expiry. The receiver sends no packet because the requester has already timed out. The receiver's TTL is shorter than the requester's timeout, so an accept cannot be sent after the requester has given up.
    8. A blocked ID is rejected before the request is stored.
 3. Messages
    1. Encrypt the text to the peer.
    2. Send `dm-message` directly to the peer's address.
    3. The receiver checks that the conversation is `active`, decrypts, verifies, stores, and sends `dm-ack`.
-   4. The sender marks the message `delivered` on ack; without an ack it stays `sent`.
+   4. The sender marks the message `delivered` on ack. If no ack arrives within `DM_ACK_TIMEOUT_MS`, it marks the message `failed`; there is no automatic resend.
    5. A `dm-message` for a conversation that is not `active` is dropped silently.
 4. Message states
    1. `sending`: written locally, not yet handed to the socket.

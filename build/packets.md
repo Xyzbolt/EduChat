@@ -195,7 +195,7 @@ The ciphertext may contain a decline reason, capped at 384 UTF-8 bytes. A respon
 | `target_id` | string | Original sender of the acknowledged message |
 | `ack_message_id` | string | `message_id` being acknowledged |
 
-Plaintext. It only confirms direct delivery; there is no offline queue in this build. The original sender verifies that `public_id` is the intended recipient of `ack_message_id` and that the message is still in `sent` state.
+Plaintext. It only confirms direct delivery; there is no offline queue in this build. The original sender verifies that `public_id` is the intended recipient of `ack_message_id` and that the message is still in `sent` state or in `failed` state from the 5-second ack timeout. A late ack still marks the message `delivered`.
 
 There are no mailbox, queue, or offline-delivery packets in this version. A DM to an offline peer fails.
 

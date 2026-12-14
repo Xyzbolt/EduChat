@@ -116,6 +116,8 @@
 - [ ] A `presence-response` with the wrong `public_id`, `target_id`, or nonce is ignored
 - [ ] A `profile-response` whose `public_id` is not `target_id` is ignored
 - [ ] A `dm-ack` for the wrong recipient or wrong message ID is dropped
+- [ ] A `dm-message` with no ack within 5 seconds is marked `failed`
+- [ ] A late `dm-ack` after the timeout still marks the message `delivered`
 - [ ] A `file-offer` from someone other than the active DM peer is dropped
 - [ ] A file transfer that does not match an accepted offer is rejected
 - [ ] A TCP header over 8 KB is rejected; a history header over 1 MB is rejected

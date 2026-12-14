@@ -197,3 +197,45 @@
 - [ ] Update, inventory, NACK, and map arrays are rejected above 5, 10, 20, and 64 entries
 - [ ] WPA2-Enterprise builds with `esp_eap_client.h`
 - [ ] Wi-Fi loss and reconnect do not mass-expire rows
+
+# Desktop Python (src/)
+---
+
+Automated with `PYTHONPATH=src python -m unittest discover -s src/tests -t src` (52 tests, 2026-12-14).
+
+## Envelope, crypto, and limits:
+- [x] Canonical JSON sorts keys recursively, escapes only the required characters, and rejects floats and duplicate keys (`tests/test_canonical.py`)
+- [x] Ed25519 signatures verify and a changed field fails verification
+- [x] X25519 + HKDF-SHA256 derive the same DM key on both sides
+- [x] XChaCha20-Poly1305 accepts a 24-byte nonce and rejects a 12-byte nonce
+- [x] Tampered ciphertext and changed AAD are rejected
+- [x] The DM AAD string is `message_id | public_id | target_id | timestamp_ms`
+- [x] A 350-byte group message with a 32-byte display name serializes to at most 800 bytes
+- [x] A group message whose JSON escaping exceeds 800 bytes is rejected by the sender
+- [x] C0/C1 control characters in a display name are rejected
+- [x] An oversized datagram is refused instead of fragmented
+
+## Replay, identity, and persistence:
+- [x] `seq` starts at 1 and the next value is persisted before send
+- [x] A duplicate `seq` is dropped
+- [x] An out-of-order `seq` inside the 64-packet window is accepted once
+- [x] A `seq` older than the window is dropped
+- [x] A duplicate message ID is dropped by the seen window
+- [x] The oldest seen-message ID is evicted at capacity
+- [x] An identity survives a restart and a zero `seq` record is rejected
+- [x] Messages and replay hints survive a store restart
+
+## Client and tracker:
+- [x] A `vlan` message built by one client is accepted and stored by another client on the same subnet
+- [x] A duplicate datagram is dropped
+- [x] A datagram from outside the local subnet is dropped
+- [x] A datagram with a bad signature is dropped
+- [x] The first device in a subnet is assigned `supernode`; a second device is assigned `user`
+- [x] An identical `connection-confirm` retry returns the cached `connection-response`
+- [x] A different `connection-confirm` cannot reuse a consumed challenge
+- [x] A `connection-confirm` with `seq <= last_seq` is rejected
+- [x] A lookup returns the registered address and a miss returns `found: false`
+- [x] Prefix lengths below 8 or above 30, host bits, an outside source, loopback, and link-local claims are rejected
+
+## Live smoke test:
+- [x] A desktop client registered over UDP with a local tracker on the active interface, received `role: supernode`, and sent a signed `vlan` message (2026-12-14)

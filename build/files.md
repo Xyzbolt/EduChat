@@ -62,6 +62,34 @@
 | `firmware/tracker/protocol.cpp` | Packet parse, challenge, lookup, election | Keeps wire logic testable |
 | `firmware/tracker/crypto.cpp` | Ed25519 verify and sign | Pinned tracker identity |
 
+## Desktop Python Implementation
+
+| File | Purpose | Why it exists |
+|---|---|---|
+| `src/educhat/__init__.py` | Package marker and version | Makes `educhat` importable as one installable tree |
+| `src/educhat/__main__.py` | `python -m educhat` entry point | Starts the desktop client without a wrapper script |
+| `src/educhat/app.py` | CLI arguments and application bootstrap | Separates launch configuration from the Qt window |
+| `src/educhat/canonical.py` | Canonical JSON encoder, decoder, and validators | Keeps signature bytes identical across languages |
+| `src/educhat/constants.py` | Wire constants from `variable.md` | Prevents protocol values from drifting in code |
+| `src/educhat/crypto.py` | Ed25519, X25519, HKDF, and XChaCha20-Poly1305 | Centralises the security primitives |
+| `src/educhat/envelope.py` | Device and tracker envelopes, signing, and verification | Keeps wire framing out of networking code |
+| `src/educhat/replay.py` | 64-packet sequence window and 20,000-ID seen window | Enforces replay and duplicate rules in one place |
+| `src/educhat/identity.py` | Local keypairs, profile, and persisted send sequence | Owns the long-lived device identity |
+| `src/educhat/paths.py` | Application data locations | Keeps identity and state discoverable across platforms |
+| `src/educhat/storage.py` | Messages, peers, replay hints, and map cache | Desktop persistence without an ISAR dependency |
+| `src/educhat/network.py` | Interface discovery, UDP sockets, and TCP framing | Holds all socket-level behaviour |
+| `src/educhat/client.py` | Node and supernode state machine | Implements registration, chat, relay, history, and reset handling |
+| `src/educhat/tracker.py` | RAM-only tracker and election protocol | Provides the pinned registry used by the desktop build |
+| `src/educhat/ui/__init__.py` | UI package marker | Marks the PySide6 layer as a separate tree |
+| `src/educhat/ui/window.py` | Group-chat window and thread bridge | Delivers client callbacks on the Qt thread |
+| `src/tests/__init__.py` | Test package marker | Allows `unittest` discovery from `src` |
+| `src/tests/test_canonical.py` | Canonical JSON, signature, and size-limit tests | Covers the shared envelope contract |
+| `src/tests/test_crypto.py` | X25519, HKDF, XChaCha, and AAD tests | Covers DM cryptography and nonce rules |
+| `src/tests/test_identity.py` | Identity and `seq` persistence tests | Covers restart and counter safety |
+| `src/tests/test_replay.py` | Sequence and seen-window tests | Covers duplicate and out-of-order rules |
+| `src/tests/test_storage.py` | Local message and state tests | Covers desktop persistence |
+| `src/tests/test_tracker.py` | Registration, lookup, and subnet tests | Covers challenge and registry validation |
+
 ## Rule
 
 When a new file is added, append a row with the path, a one-line purpose, and a one-line reason. If a file can live inside an existing file without mixing responsibilities, do that instead.

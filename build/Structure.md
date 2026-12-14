@@ -78,6 +78,9 @@ EduChat/
 │   ├── ordinary_node.py    Prototype node behaviour
 │   ├── desktop_frontend/    PySide6 prototype UI and network layer
 │   └── tests/              UDP/TCP, multicast, and unicast experiments
+├── src/                    Desktop Python implementation
+│   ├── educhat/            Protocol, identity, networking, tracker, and UI
+│   └── tests/              Protocol and persistence tests
 ├── Tests.md                Network and platform test log
 └── README.md               Project summary and roadmap
 ```

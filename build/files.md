@@ -1,0 +1,67 @@
+
+# File Registry
+---
+
+`Structure.md` is the guide. This file is the canonical registry for every file in the project and for every file added during implementation. Append new files at the end of the matching table with a one-line reason.
+
+## Repository and Build Documents
+
+| File | Purpose | Why it exists |
+|---|---|---|
+| `README.md` | Project summary, roadmap, limitations | Entry point for new readers |
+| `Tests.md` | Network, protocol, Android, and ESP32 test log | Tracks what has actually been verified |
+| `research.md` | Early network research and rejected options | Preserves context for design choices |
+| `build/Structure.md` | System map, file layout, program flow | Top-level architecture |
+| `build/connections.md` | VLAN behaviour, discovery, presence, transports, ports, failures | Network rules in one place |
+| `build/packets.md` | Common envelope and every packet type | Single wire contract |
+| `build/client.md` | Node and SuperNode behaviour, storage, DMs, files, Android | Client implementation guide |
+| `build/tracker.md` | ESP32 registry, protocol, security, hardware, recovery | Tracker implementation guide |
+| `build/todo.md` | Phased implementation checklist | Tracks build order and deferred work |
+| `build/Linting.md` | Formatting, git, documentation, platform rules | Process contract |
+| `build/files.md` | This registry | Prevents unreferenced files and duplicate responsibilities |
+| `build/variable.md` | Wire fields, models, and constants | Prevents cross-language naming and unit drift |
+
+## Prototypes
+
+| File | Purpose | Why it exists |
+|---|---|---|
+| `scripts/educhat_device.py` | Prototype node entry point | Tests the first end-to-end device flow |
+| `scripts/educhat_tracker.py` | Prototype tracker | Exercises registration, lookup, and discovery |
+| `scripts/supernode.py` | Prototype supernode | Exercises relay and history behaviour |
+| `scripts/ordinary_node.py` | Prototype normal node | Exercises the client without supernode duties |
+| `scripts/desktop_frontend/` | PySide6 prototype UI and network layer | Validates the desktop interaction model |
+| `scripts/tests/` | UDP/TCP, multicast, and unicast experiments | Keeps throwaway experiments out of the app tree |
+
+## Planned Android App
+
+| File | Purpose | Why it exists |
+|---|---|---|
+| `app/lib/main.dart` | Flutter entry point | Starts the app and the native service |
+| `app/lib/models/message.dart` | Message model | Shared chat and transfer state |
+| `app/lib/models/conversation.dart` | Conversation model | DM state and unread counts |
+| `app/lib/models/peer.dart` | Peer model | Cached profiles and addresses |
+| `app/lib/services/identity_service.dart` | Ed25519/X25519 keys and `seq` | Identity and replay counter |
+| `app/lib/services/database_service.dart` | ISAR setup and queries | Local persistence |
+| `app/lib/services/protocol_service.dart` | Envelope, canonical JSON, signatures | Keeps wire logic out of the UI |
+| `app/lib/services/network_service.dart` | UDP/TCP framing over the native channel | Dart side of the Kotlin boundary |
+| `app/lib/services/tracker_service.dart` | Discovery, challenge, registration, lookup | Tracker state machine |
+| `app/lib/services/file_service.dart` | Offers, transfers, hashes | File lifecycle |
+| `app/lib/screens/signup_screen.dart` | Key generation and profile setup | First-run flow |
+| `app/lib/screens/home_screen.dart` | Chat list | Main navigation |
+| `app/lib/screens/group_chat_screen.dart` | VLAN and university channels | Group chat |
+| `app/lib/screens/dm_list_screen.dart` | Active DMs and requests | DM entry point |
+| `app/lib/screens/dm_screen.dart` | One-to-one conversation | DM messages and files |
+| `app/android/app/src/main/kotlin/.../EduChatService.kt` | Sockets, foreground service, MethodChannel/EventChannel | Android keeps sockets alive outside Dart isolates |
+
+## Planned Tracker Firmware
+
+| File | Purpose | Why it exists |
+|---|---|---|
+| `firmware/tracker/main.cpp` | Boot, Wi-Fi, receive loop, TX queue | ESP32 entry point |
+| `firmware/tracker/registry.cpp` | RAM arena and hash table | Protocol state never touches flash |
+| `firmware/tracker/protocol.cpp` | Packet parse, challenge, lookup, election | Keeps wire logic testable |
+| `firmware/tracker/crypto.cpp` | Ed25519 verify and sign | Pinned tracker identity |
+
+## Rule
+
+When a new file is added, append a row with the path, a one-line purpose, and a one-line reason. If a file can live inside an existing file without mixing responsibilities, do that instead.

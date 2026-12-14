@@ -1,4 +1,4 @@
-"""Desktop entry point for EduChat."""
+"""Desktop entry point for EduChat (terminal UI)."""
 
 from __future__ import annotations
 
@@ -8,23 +8,17 @@ from pathlib import Path
 from . import __version__
 from .constants import TCP_BULK_PORT, UDP_CHAT_PORT
 from .paths import data_dir
-from .ui.window import AppConfig, run
+from .ui.terminal import AppConfig, run
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Run the EduChat desktop client")
+    parser = argparse.ArgumentParser(description="Run the EduChat terminal client")
     parser.add_argument("--data-dir", default=None, help="application data directory")
     parser.add_argument("--tracker", default=None, help="tracker address as ip:port")
     parser.add_argument("--tracker-key", default=None, help="base64 tracker public key")
-    parser.add_argument(
-        "--tracker-key-file",
-        default=None,
-        help="file containing the base64 tracker public key",
-    )
+    parser.add_argument("--tracker-key-file", default=None, help="file containing the base64 tracker public key")
     parser.add_argument("--port", type=int, default=UDP_CHAT_PORT, help="local UDP port")
-    parser.add_argument(
-        "--tcp-port", type=int, default=TCP_BULK_PORT, help="local TCP bulk port"
-    )
+    parser.add_argument("--tcp-port", type=int, default=TCP_BULK_PORT, help="local TCP bulk port")
     parser.add_argument("--version", action="version", version=f"EduChat {__version__}")
     return parser
 
@@ -45,8 +39,9 @@ def main(argv: list[str] | None = None) -> int:
         port=args.port,
         tcp_port=args.tcp_port,
     )
-    return run(config)
+    return asyncio.run(run(config))
 
 
 if __name__ == "__main__":
+    import asyncio
     raise SystemExit(main())

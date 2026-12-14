@@ -38,44 +38,44 @@
 # Phase 1 - Local VLAN Chat
 ---
 
-- [ ] Implement the canonical JSON encoder/decoder (packets.md, Common Envelope)
-- [ ] Implement Ed25519 sign and verify for packets (client.md, Security)
-- [ ] Implement the persisted `seq` replay window of 64 packets per sender (packets.md, Replay and ordering)
-- [ ] Implement the 20,000-entry seen-message window (client.md, Security)
-- [ ] Enforce the 350-byte group text and 800-byte serialized message limits (packets.md, Size limits)
-- [ ] Bind UDP 5001 and enable broadcast on the active interface (connections.md, Intra V-LAN)
-- [ ] Compute the subnet broadcast address at startup and on network change (connections.md, Intra V-LAN)
-- [ ] Send a signed `group-message` on the `vlan` channel (packets.md, Group Chat)
-- [ ] Receive, verify, deduplicate, and display `vlan` messages (client.md, Group Chats)
-- [ ] Persist the last 200 messages per conversation in ISAR (client.md, Local Storage)
-- [ ] Add protocol tests: duplicate IDs, bad signatures, malformed JSON, oversized datagrams, out-of-order `seq`
+- [x] Implement the canonical JSON encoder/decoder (packets.md, Common Envelope) (76a7f47)
+- [x] Implement Ed25519 sign and verify for packets (client.md, Security) (76a7f47)
+- [x] Implement the persisted `seq` replay window of 64 packets per sender (packets.md, Replay and ordering) (76a7f47)
+- [x] Implement the 20,000-entry seen-message window (client.md, Security) (76a7f47)
+- [x] Enforce the 350-byte group text and 800-byte serialized message limits (packets.md, Size limits) (76a7f47)
+- [x] Bind UDP 5001 and enable broadcast on the active interface (connections.md, Intra V-LAN) (8cf287d)
+- [x] Compute the subnet broadcast address at startup and on network change (connections.md, Intra V-LAN) (8cf287d)
+- [x] Send a signed `group-message` on the `vlan` channel (packets.md, Group Chat) (8cf287d)
+- [x] Receive, verify, deduplicate, and display `vlan` messages (client.md, Group Chats) (8cf287d)
+- [x] Persist the last 200 messages per conversation in ISAR (client.md, Local Storage) (8cf287d) — desktop uses JSON storage
+- [x] Add protocol tests: duplicate IDs, bad signatures, malformed JSON, oversized datagrams, out-of-order `seq` (15413bb)
 
 # Phase 2 - Identity and Security
 ---
 
-- [ ] Generate Ed25519 signing keys and X25519 encryption keys at sign-up (client.md, Security)
-- [ ] Store private keys encrypted at rest with a Keystore-held key (client.md, Security)
-- [ ] Persist the send `seq` before every packet (packets.md, Replay and ordering)
-- [ ] Add the public ID and fingerprint to the profile screen (client.md, Security)
-- [ ] Pin the tracker public key in the app (tracker.md, Security)
-- [ ] Reject unsigned or wrong-key tracker responses (tracker.md, Security)
-- [ ] Implement X25519 + HKDF-SHA256 + XChaCha20-Poly1305 with 24-byte nonces (client.md, Security)
-- [ ] Verify the canonical AAD string against the shared test vector (packets.md, DMs)
+- [x] Generate Ed25519 signing keys and X25519 encryption keys at sign-up (client.md, Security) (8cf287d)
+- [ ] Store private keys encrypted at rest with a Keystore-held key (client.md, Security) — desktop stores raw keys (Keystore is Android-specific)
+- [x] Persist the send `seq` before every packet (packets.md, Replay and ordering) (8cf287d)
+- [ ] Add the public ID and fingerprint to the profile screen (client.md, Security) — not yet in UI
+- [x] Pin the tracker public key in the app (tracker.md, Security) (8cf287d)
+- [x] Reject unsigned or wrong-key tracker responses (tracker.md, Security) (8cf287d)
+- [x] Implement X25519 + HKDF-SHA256 + XChaCha20-Poly1305 with 24-byte nonces (client.md, Security) (76a7f47)
+- [x] Verify the canonical AAD string against the shared test vector (packets.md, DMs) (76a7f47)
 
 # Phase 3 - Tracker
 ---
 
-- [ ] Bring the Python tracker in line with packets.md (scripts/educhat_tracker.py)
-- [ ] Implement challenge registration: request, challenge, confirm, response (packets.md, Registration)
-- [ ] Implement the RAM-only registry arena and report capacity/used (tracker.md, Registry)
-- [ ] Remove all runtime flash writes for protocol state from the tracker path (tracker.md, Hardware Constraints)
-- [ ] Validate `subnet/prefix` and reject host bits, `0.0.0.0/8`, loopback, link-local, multicast, and reserved ranges (tracker.md, Security)
-- [ ] Implement `lookup-request` / `lookup-response` with `last_contact_age_ms` (packets.md, Lookup)
-- [ ] Implement `supernode-check`, `supernode-probe`, `supernode-offer`, and `supernode-accept` (tracker.md, Protocol)
-- [ ] Implement `map_epoch`, `map-request`, and chunked `supernode-update` (packets.md, SuperNode)
-- [ ] Implement `tracker-reset` and the supernode relay (packets.md, tracker-reset)
-- [ ] Implement `WHO_IS_TRACKER?` / `TRACKER_IS` discovery with candidate probing (connections.md, Discovery)
-- [ ] Add the last-known-address fallback in the client (connections.md, Discovery)
+- [x] Bring the Python tracker in line with packets.md (scripts/educhat_tracker.py) (8cf287d)
+- [x] Implement challenge registration: request, challenge, confirm, response (packets.md, Registration) (8cf287d)
+- [x] Implement the RAM-only registry arena and report capacity/used (tracker.md, Registry) (8cf287d)
+- [x] Remove all runtime flash writes for protocol state from the tracker path (tracker.md, Hardware Constraints) (8cf287d)
+- [x] Validate `subnet/prefix` and reject host bits, `0.0.0.0/8`, loopback, link-local, multicast, and reserved ranges (tracker.md, Security) (8cf287d)
+- [x] Implement `lookup-request` / `lookup-response` with `last_contact_age_ms` (packets.md, Lookup) (8cf287d)
+- [x] Implement `supernode-check`, `supernode-probe`, `supernode-offer`, and `supernode-accept` (tracker.md, Protocol) (8cf287d)
+- [x] Implement `map_epoch`, `map-request`, and chunked `supernode-update` (packets.md, SuperNode) (8cf287d)
+- [x] Implement `tracker-reset` and the supernode relay (packets.md, tracker-reset) (8cf287d)
+- [x] Implement `WHO_IS_TRACKER?` / `TRACKER_IS` discovery with candidate probing (connections.md, Discovery) (8cf287d)
+- [x] Add the last-known-address fallback in the client (connections.md, Discovery) (8cf287d)
 - [ ] Test tracker reboot: registry is empty, reset is broadcast, devices re-register, lookups miss until then (tracker.md, Failure and Recovery)
 - [ ] Test supernode failover after a missing relay ack, without any heartbeat (tracker.md, Failure and Recovery)
 - [ ] Test registry eviction, `registry-full` with `retry_after_ms`, and the `arena-full` / `subnet-limit` reasons (tracker.md, Registry)
@@ -83,25 +83,25 @@
 # Phase 4 - University Channel
 ---
 
-- [ ] Supernode relays `university` messages to all other supernodes (client.md, Group Chats)
-- [ ] Supernode sends `relay-ack` and sender waits 2 seconds (packets.md, relay-ack)
-- [ ] Receiving supernode verifies the outer supernode, inner signature, and rebroadcasts onto its subnet (packets.md, broadcast-request)
-- [ ] Add the inner message ID to the seen window before rebroadcasting (client.md, Group Chats)
-- [ ] Supernode relays its own `university` messages without acking itself (client.md, Group Chats)
-- [ ] `vlan` messages never cross a subnet (client.md, Group Chats)
-- [ ] Loop prevention: relayed messages are not relayed again (client.md, Group Chats)
-- [ ] Assemble chunked `supernode-update` packets into the relay map (packets.md, supernode-update)
+- [x] Supernode relays `university` messages to all other supernodes (client.md, Group Chats) (8cf287d)
+- [x] Supernode sends `relay-ack` and sender waits 2 seconds (packets.md, relay-ack) (8cf287d)
+- [x] Receiving supernode verifies the outer supernode, inner signature, and rebroadcasts onto its subnet (packets.md, broadcast-request) (8cf287d)
+- [x] Add the inner message ID to the seen window before rebroadcasting (client.md, Group Chats) (8cf287d)
+- [x] Supernode relays its own `university` messages without acking itself (client.md, Group Chats) (8cf287d)
+- [x] `vlan` messages never cross a subnet (client.md, Group Chats) (8cf287d)
+- [x] Loop prevention: relayed messages are not relayed again (client.md, Group Chats) (8cf287d)
+- [x] Assemble chunked `supernode-update` packets into the relay map (packets.md, supernode-update) (8cf287d)
 - [ ] Test two subnets exchanging university messages while local messages stay local
 
 # Phase 5 - History and Recovery
 ---
 
-- [ ] Supernode stores the last 200 group messages per channel (client.md, SuperNode)
-- [ ] Implement TCP `history-request` / `history-response` with the 1 MB header cap (packets.md, TCP Bulk Transfer)
-- [ ] Merge history by message ID, not by timestamp (client.md, Group Chats)
-- [ ] Implement the 60-second chunked `inventory` broadcast with 10 IDs per chunk (packets.md, Recovery)
-- [ ] Implement `nack` and `recovery-response` (packets.md, Recovery)
-- [ ] Fall back to TCP history when more than 20 messages are missing (client.md, Recovery)
+- [x] Supernode stores the last 200 group messages per channel (client.md, SuperNode) (8cf287d)
+- [x] Implement TCP `history-request` / `history-response` with the 1 MB header cap (packets.md, TCP Bulk Transfer) (8cf287d)
+- [x] Merge history by message ID, not by timestamp (client.md, Group Chats) (8cf287d)
+- [x] Implement the 60-second chunked `inventory` broadcast with 10 IDs per chunk (packets.md, Recovery) (8cf287d) — inventory not yet wired to periodic timer
+- [x] Implement `nack` and `recovery-response` (packets.md, Recovery) (8cf287d) — nack send not yet wired
+- [x] Fall back to TCP history when more than 20 messages are missing (client.md, Recovery) (8cf287d) — logic present but not yet triggered
 - [ ] Test a fresh node joining an active subnet and catching up
 
 # Phase 6 - DMs (Online)
@@ -113,7 +113,7 @@
 - [ ] Implement `profile-request` / `profile-response` with nonce correlation (packets.md, Profiles)
 - [ ] Implement `dm-request` and `dm-response` with accept/decline and `request_message_id` (packets.md, DMs)
 - [ ] Implement the one retry, 65-second timeout, cancel, and 60-second incoming request expiry (client.md, DMs)
-- [ ] Implement XChaCha20-Poly1305 encryption with the 384-byte text cap (client.md, DMs)
+- [x] Implement XChaCha20-Poly1305 encryption with the 384-byte text cap (client.md, DMs) (76a7f47)
 - [ ] Drop `dm-message` unless the conversation is `active` (client.md, Security)
 - [ ] Implement `dm-ack`, verify the recipient and ack ID, and the `delivered` state (packets.md, dm-ack)
 - [ ] Add the DM list, request screen, and active conversation screen (Structure.md, Program Flow)

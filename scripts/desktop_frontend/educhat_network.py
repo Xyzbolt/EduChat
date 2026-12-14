@@ -145,6 +145,7 @@ class EduChatNetwork:
             return None
         try:
             data, _addr = self.sock.recvfrom(4096)
+            print(data)
         except socket.timeout:
             return None
         except OSError:        # socket was closed while we were waiting
@@ -152,6 +153,7 @@ class EduChatNetwork:
 
         try:
             payload = json.loads(data.decode("utf-8"))
+            print(f"payload: {payload}")
         except (UnicodeDecodeError, json.JSONDecodeError):
             return None        # ignore unrelated traffic
         if not isinstance(payload, dict) or payload.get("application") != "educhat":

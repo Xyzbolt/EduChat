@@ -9,8 +9,9 @@
 3. Presence
 4. Protocol
 5. Security
-6. Hardware Constraints
-7. Failure and Recovery
+6. Known Limitations (v1)
+7. Hardware Constraints
+8. Failure and Recovery
 
 
 # Roles
@@ -106,12 +107,12 @@ All packets are UDP and are defined in packets.md.
    3. Unknown target: `found: false`; the tracker does not guess.
 3. Supernode selection
    1. A first registration in an empty subnet is assigned `supernode` immediately; the response names the device itself as `local_supernode`. While an election is in progress for that subnet, a new registration is assigned `user` and does not auto-promote.
-   2. On a `supernode-check`, the tracker verifies that `supernode_id` is the current supernode for the requester's subnet; otherwise it drops the check. Only one probe or election per subnet runs at a time; a second check for the same subnet is coalesced into the active one. The tracker sends `supernode-probe` to the registered address and waits 2 seconds for `supernode-probe-response`. It accepts only a response whose `public_id` equals `supernode_id` and echoes the nonce.
-   3. If the probe answers, the tracker returns `supernode-check-response` with `alive: true` and the current map epoch.
-   4. If the probe fails, the tracker marks the election in progress, clears the role, increments `map_epoch`, and sends the requester a `supernode-check-response` with `alive: false` and `local_supernode: null` before starting the offer loop. The requester does not wait for the election result in this response.
+   2. On a `supernode-check`, the tracker verifies that `supernode_id` is the current supernode for the requester's subnet; otherwise it drops the check. Only one probe or election per subnet runs at a time. A second check for the same subnet is coalesced into the active probe and receives the same `alive` result. While `election_in_progress` is set, a check returns `alive: false` and `local_supernode: null` immediately without starting another election. The tracker sends `supernode-probe` to the registered address and waits 2 seconds for `supernode-probe-response`. It accepts only a response whose `public_id` equals `supernode_id` and echoes the nonce.
+   3. If the probe answers, the tracker returns `supernode-check-response` with `alive: true` and the current map epoch to every coalesced requester.
+   4. If the probe fails, the tracker sets `election_in_progress`, clears the role, increments `map_epoch`, and sends every waiting requester a `supernode-check-response` with `alive: false` and `local_supernode: null` before starting the offer loop. A requester does not wait for the election result in this response.
    5. The tracker offers the role to candidates in `first_seq` order, breaking ties by smallest `signing_key`. The failed supernode is excluded from this election. Each candidate has 2 seconds to send `supernode-accept`; at most five candidates are tried. The tracker accepts only the offered candidate's `public_id` from that candidate's registered address during the 2-second window, and clears the offer on accept or timeout.
-   6. On acceptance, the tracker sets the flag, clears the election state, and sends `supernode-update` with reason `elected` to all supernodes, to recently contacted devices in the subnet, and to the requester.
-   7. If no candidate accepts, the tracker removes the subnet entry, clears the election state, and sends `supernode-update` with reason `subnet-empty`.
+   6. On acceptance, the tracker sets the flag, clears `election_in_progress` and the offer, and sends `supernode-update` with reason `elected` to all supernodes, to recently contacted devices in the subnet, and to the requester.
+   7. If no candidate accepts, the tracker removes the subnet entry, clears `election_in_progress`, and sends `supernode-update` with reason `subnet-empty`.
 4. Map updates
    1. `supernode-update` is pushed to all supernodes, to devices in the affected subnet whose `last_contact_age_ms` is at most 10 minutes, and to the requester.
    2. Chunks carry at most 5 entries, are signed once, and are paced through a FreeRTOS TX queue 50 ms apart.
@@ -121,9 +122,9 @@ All packets are UDP and are defined in packets.md.
    1. Receive `WHO_IS_TRACKER?` on UDP 5000 and reply `TRACKER_IS <ip>` directly to the sender. Do not broadcast the reply.
    2. The text reply is only a hint. Clients accept a tracker only after a signed `connection-challenge` verifies against the pinned key.
 6. Tracker reset
-   1. At boot the tracker picks a random `tracker_boot_id` and broadcasts `tracker-reset` three times, 200 ms apart, on UDP 5000 and 5001.
-   2. A supernode that hears it verifies the signature, rebroadcasts it once locally, and forwards it once to every peer supernode.
-   3. Devices deduplicate by `tracker_boot_id` and start registration.
+   1. At boot the tracker picks a random `tracker_boot_id` and broadcasts the signed `tracker-reset` packet three times, 200 ms apart, on UDP 5000 and 5001. The packet is unchanged on relay.
+   2. A supernode that receives it from the tracker address verifies the signature, rebroadcasts the unchanged packet once locally, and forwards it once to every peer supernode. A supernode that receives it from a peer rebroadcasts it locally only. Re-signing or rewriting is invalid.
+   3. Devices deduplicate by `tracker_boot_id`, wait a random 0-2 seconds, then start registration.
 
 # Security
 ---
@@ -159,6 +160,23 @@ All packets are UDP and are defined in packets.md.
 6. Reset
    1. There is no authentication for a factory reset. Physical access to the device is trusted.
 
+# Known Limitations (v1)
+---
+
+1. Subnet prefix spoofing
+   1. The tracker checks that the source address falls inside the claimed `subnet/prefix`, but it cannot attest the real on-link prefix.
+   2. A malicious registered device can claim a wider prefix, down to /8, create a bogus map entry, and attract or disrupt relay traffic for that range. Clients trust the tracker map as authoritative.
+   3. There is no router or prefix attestation in v1. A future version can require signed prefix claims from the network.
+2. Supernode map exhaustion
+   1. The map holds at most 64 distinct subnet keys. A 65th subnet is rejected with `registry-full`, reason `subnet-limit`.
+   2. Sixty-four registrations from distinct claimed prefixes fill the map. Supernode rows are never evicted, so an attacker who becomes supernode in all 64 subnets can pin the map until a tracker reboot.
+   3. There is no per-subnet quota, subnet eviction, or reputation system in v1. Operators must restart the tracker or remove the offending devices physically.
+3. Multi-VLAN discovery and reset
+   1. Discovery broadcasts and the tracker's `tracker-reset` broadcast are not routed between VLANs. A node that cannot hear the tracker's VLAN needs the cached tracker address or the optional Gist fallback.
+   2. A reset reaches another VLAN only when a supernode that heard it forwards the unchanged packet over unicast to peer supernodes in its cached map, and those supernodes rebroadcast locally.
+   3. A node whose local supernode missed the reset learns the new `tracker_boot_id` only on its next successful tracker request or failed lookup. Until then, it may keep a stale `local_supernode`.
+4. Tracker key rotation requires a new app build. The pinned key is compiled in.
+
 # Hardware Constraints
 ---
 
@@ -178,10 +196,17 @@ All packets are UDP and are defined in packets.md.
    1. The receive loop must never block. One pass per packet, no sleeps inside the handler.
    2. Sign each broadcast once, not once per recipient. Queue unicast sends through a paced FreeRTOS TX task.
    3. There is no presence sweep task and no periodic registry walk.
-6. Network
+6. Crypto and JSON
+   1. Use one preallocated mbedTLS Ed25519 verification context and one signing context. Do not allocate a context per packet.
+   2. The tracker signing key is provisioned at flash time, read once at boot, and never written back. Key generation on the device is not part of v1.
+   3. Parse JSON with a fixed token pool sized for the largest valid datagram, or a parser with a static arena. Never use `String`, `new`, or `malloc` in the receive path.
+   4. Reject a datagram over 1200 bytes before JSON parsing and signature verification. Reject a token array larger than the pool.
+   5. Cap decoded arrays at the protocol maxima: 5 update entries per chunk, 10 inventory IDs, 20 NACK IDs, 64 subnets in an assembled map.
+   6. The rate limiter runs first, then size check, JSON parse, and Ed25519 verify. A malformed or over-cap packet must never reach the verifier.
+7. Network
    1. WPA2-Enterprise via `esp_eap_client.h` (the `esp_wpa2.h` API is deprecated in ESP-IDF 5.1+ and Arduino-ESP32 3.x).
    2. Reconnect automatically if the Wi-Fi link drops. On reconnect, resume accepting registrations; do not expire rows.
-7. Power
+8. Power
    1. Runs from a USB port or power bank; measured under 1 W in normal operation (Tests.md).
 
 # Failure and Recovery
@@ -189,12 +214,13 @@ All packets are UDP and are defined in packets.md.
 
 1. Tracker reboot
    1. The registry and map are empty. `tracker_boot_id` changes and `map_epoch` restarts at 1.
-   2. The tracker broadcasts `tracker-reset` three times on its subnet. Supernodes relay it to their subnets.
-   3. Devices re-register. The first device in each subnet becomes its supernode again; a different device may win if it registers first.
-   4. A device that misses the reset re-registers on its next lookup, history failure, or app resume. Until then, lookups for it return `found: false`.
-   5. This is the cost of no flash and no heartbeat. It is a documented v1 limitation.
+   2. The tracker broadcasts `tracker-reset` three times on its subnet. Supernodes that hear it relay the unchanged packet to their subnet and to peer supernodes in their cached map. Devices re-register after a random 0-2 second jitter.
+   3. A node that never hears the reset learns the new `tracker_boot_id` on its next tracker request and re-registers then. Multi-VLAN relay is best-effort; see Known Limitations.
+   4. The first device in each subnet becomes its supernode again; a different device may win if it registers first.
+   5. A device that misses the reset re-registers on its next lookup, history failure, or app resume. Until then, lookups for it return `found: false`.
+   6. This is the cost of no flash and no heartbeat. It is a documented v1 limitation.
 2. Tracker address change
-   1. Clients discover the new address by broadcast and verify the pinned key.
+   1. Clients discover the new address by broadcast on the tracker's VLAN and verify the pinned key. Other VLANs use the cached address or the optional Gist fallback.
    2. The last-known address fallback is updated whenever a discovery succeeds.
 3. Supernode offline
    1. Detection is on demand: a missing `relay-ack` or two failed history syncs triggers `supernode-check`.

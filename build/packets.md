@@ -12,7 +12,7 @@
 6. Recovery
 7. Files
 8. TCP Bulk Transfer
-9. Khuzz reference
+9. DeviceRecord
 
 # Common Envelope
 ---
@@ -89,7 +89,7 @@ Implementations must pass the shared canonical-JSON vector in Tests.md before in
 | `inventory` IDs per chunk | 10 |
 | `nack` missing IDs | 20 |
 
-The sender measures the final datagram and refuses to send an oversized packet. A receiver drops any datagram over 1200 bytes.
+The sender measures the final datagram and refuses to send an oversized packet. A receiver drops any datagram over 1200 bytes. Display names and bios reject C0 and C1 control characters, so they cannot expand by six times under JSON escaping; a quote or backslash still expands and the sender applies the same final-size check.
 
 # Messages
 ---
@@ -151,13 +151,25 @@ Encryption:
 1. Shared secret = X25519(my private key, peer encryption key).
 2. Expanded key = HKDF-SHA256(shared secret, salt = UTF-8 bytes of the two base64 public IDs sorted lexicographically and concatenated, info = `educhat-dm-v1`), producing a 32-byte key.
 3. The cipher is XChaCha20-Poly1305 with a fresh random 24-byte nonce.
-4. Associated data is the UTF-8 string `message_id | sender_id | target_id | timestamp_ms`, with `timestamp_ms` written as a decimal integer and single spaces around each `|`.
+4. Associated data is the UTF-8 string `message_id | public_id | target_id | timestamp_ms`, with `public_id` taken from the sender envelope, `timestamp_ms` written as a decimal integer, and single spaces around each `|`.
 5. The envelope signature is independent of encryption and must still be verified.
 6. Accept a DM packet only when `target_id` is the local public ID and `public_id` is the conversation peer. A packet from a blocked ID is dropped.
 
 ### dm-request
 
-`message_type: dm-request`. The ciphertext contains the intro text, capped at 384 UTF-8 bytes.
+`message_type: dm-request`. The ciphertext contains the intro text, capped at 384 UTF-8 bytes. It adds:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `retry_of` | string or null | Previous request `message_id` when this is the one automatic retry; null on a new request |
+
+Rules:
+
+1. An initial request has `retry_of: null`. The automatic retry uses a new `message_id` and `seq`, and sets `retry_of` to the request it replaces.
+2. A retry replaces the pending incoming request for that peer. If the receiver already answered the request named by `retry_of`, it repeats the same decision in a new `dm-response` that references the new `request_message_id`, without changing conversation state.
+3. A request with `retry_of: null` is a fresh request. After a decline, it is shown again rather than answered from the old decision. While a conversation is already `active`, it is answered accepted without creating a second conversation.
+4. An unanswered incoming request expires after 60 seconds. Accept and decline are disabled after expiry; no packet is sent because the requester has already timed out.
+5. The requester marks the conversation `unavailable` after 65 seconds without a response and ignores a late or superseded response.
 
 ### dm-response
 
@@ -168,7 +180,7 @@ Encryption:
 | `request_message_id` | string | `message_id` of the `dm-request` being answered |
 | `accepted` | bool | Accept or decline |
 
-The ciphertext may contain a decline reason, capped at 384 UTF-8 bytes. A response is encrypted to the original requester. The original requester accepts it only when `public_id` is the peer it sent the request to, `target_id` is its own public ID, and `request_message_id` matches an outstanding `dm-request` in `requested` state. A response is consumed once.
+The ciphertext may contain a decline reason, capped at 384 UTF-8 bytes. A response is encrypted to the original requester. The original requester accepts it only when `public_id` is the peer it sent the request to, `target_id` is its own public ID, and `request_message_id` matches the current outstanding `dm-request`. A response for a superseded, expired, or canceled request is ignored. A response is consumed once.
 
 ### dm-message
 
@@ -327,7 +339,7 @@ Rules:
 
 ### tracker-reset
 
-Broadcast by the tracker at boot, and relayed once by supernodes, so devices re-register after a tracker restart.
+Broadcast by the tracker at boot, and relayed once by supernodes, so devices re-register after a tracker restart. It uses the tracker envelope; `public_id` is the pinned tracker key.
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -338,8 +350,8 @@ Broadcast by the tracker at boot, and relayed once by supernodes, so devices re-
 Rules:
 
 1. The tracker sends it three times, 200 ms apart, to UDP 5000 and 5001 on its own subnet.
-2. A supernode that hears it verifies the pinned signature, rebroadcasts it once on UDP 5001, and forwards it once to every peer supernode.
-3. Devices deduplicate by `tracker_boot_id` and start registration.
+2. A supernode that receives it directly from the tracker address verifies the pinned signature, rebroadcasts the original packet byte-for-byte once on UDP 5001 locally, and forwards the original once to every peer supernode in its cached map. A supernode that receives it from a peer supernode verifies the signature and rebroadcasts it locally only; it does not forward it again. Re-signing or rewriting the packet is invalid, and each supernode relays a given `reset_id` at most once.
+3. Devices deduplicate by `tracker_boot_id`. After the first valid copy, a device waits a random 0 to 2 seconds before re-registering, so the reset does not produce a registration burst.
 4. A device that never hears it re-registers the next time a tracker response carries a new `tracker_boot_id`, or when a lookup or history sync fails.
 
 # Lookup request/response
@@ -419,7 +431,7 @@ Rate limit: one check per node per 10 seconds.
 | `local_supernode` | object or null | Current entry for the requester's subnet |
 | `tracker_boot_id` | int | Current tracker boot |
 
-If `alive` is false, the tracker sends this response immediately with `local_supernode: null` and then runs the election. A `supernode-update` follows with the elected supernode or `subnet-empty`. A node that receives `alive: false` stops using the old supernode and waits for the update or its next registration response.
+If `alive` is false, the tracker sends this response immediately with `local_supernode: null` and then runs the election. A `supernode-update` follows with the elected supernode or `subnet-empty`. A node that receives `alive: false` stops using the old supernode and waits for the update or its next registration response. While an election is active, later checks for the same subnet receive the same `alive: false` response immediately; they do not start a second election. When a probe succeeds, every coalesced check receives `alive: true` within 2 seconds.
 
 ### supernode-probe
 
@@ -721,7 +733,7 @@ Rules:
 7. File and avatar transfers use a 30-second idle read/write timeout. File offers expire after 10 minutes, with 2 minutes of clock skew allowed.
 8. Avatars are capped at 256 KB and verified against `avatar_hash`. The requester checks that `avatar-transfer` comes from the peer it asked.
 
-# Khuzz reference
+# DeviceRecord
 ---
 
 This is the tracker registry row, not a wire packet. The registry lives in RAM only; the tracker performs no runtime flash writes for protocol state.

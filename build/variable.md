@@ -46,15 +46,16 @@ This file records names that must stay consistent across Python, Dart, Kotlin, a
 | Name | Type | Meaning |
 |---|---|---|
 | `channel` | string | `vlan` or `university` |
-| `display_name` | string | Max 32 UTF-8 bytes |
+| `display_name` | string | Max 32 UTF-8 bytes, printable only |
 | `message` | string | Group text, max 350 UTF-8 bytes |
 | `encryption_key` | string | Base64 X25519 public key |
 | `nonce` | string | Base64 24-byte XChaCha20-Poly1305 nonce |
 | `ciphertext` | string | Base64 encrypted content |
 | `request_message_id` | string | `message_id` of the `dm-request` being answered |
+| `retry_of` | string or null | Previous request ID on the one automatic retry; null on a new request |
 | `accepted` | bool | DM accept or decline |
 | `ack_message_id` | string | Message being acknowledged |
-| `bio` | string | Max 200 UTF-8 bytes |
+| `bio` | string | Max 200 UTF-8 bytes, printable only |
 | `avatar_hash` | string | Hex SHA-256 of the avatar |
 | `avatar_size` | uint32 | Avatar bytes, max 262144 |
 
@@ -94,6 +95,7 @@ This file records names that must stay consistent across Python, Dart, Kotlin, a
 | `channels` | array of strings | `vlan` and/or `university` for a history request |
 | `after_timestamp_ms` | int64 | History lower bound |
 | `limit` | uint16 | History messages per channel, max 200 |
+| `messages` | array of objects | Complete signed `group-message` objects in a `history-response` |
 
 ## `packets.md` — DeviceRecord
 
@@ -119,16 +121,24 @@ This file records names that must stay consistent across Python, Dart, Kotlin, a
 | `Message.state` | string | `sending`, `sent`, `delivered`, `failed` |
 | `Conversation.kind` | string | `vlan`, `university`, or `dm` |
 | `Conversation.state` | string | `requested`, `incoming`, `active`, `declined`, `unavailable` |
+| `Conversation.requestId` | string | Current outstanding or incoming DM request `message_id` |
+| `Conversation.requestExpiresAtMs` | int64 | Outgoing give-up or incoming expiry deadline |
+| `Conversation.lastMessageAtMs` | int64 | Chat-list ordering timestamp |
 | `Peer.lastAddress` | string | Last known `ip:port` |
 | `Peer.lastContactAgeMs` | uint64 or null | Last lookup hint |
 | `SeenMessage.messageId` | string | Deduplicated message ID |
+| `SeenMessage.seenAtMs` | int64 | Insertion time for the seen-window prune |
 | `ReplayState.highestSeq` | uint32 | Highest accepted sequence per sender |
+| `ReplayState.updatedAtMs` | int64 | Last update time for the replay row |
 | `MapState.trackerBootId` | uint32 | Boot the cached map belongs to |
 | `MapState.mapEpoch` | uint32 | Cached map epoch |
 | `MapState.localSupernodeId` | string | Cached local supernode public ID |
 | `MapState.localSupernodeAddress` | string | Cached local supernode |
 | `MapState.entriesJson` | string | Serialized map entries |
+| `Identity.signingKey` | bytes | AES-GCM-wrapped Ed25519 private key |
+| `Identity.encryptionKey` | bytes | AES-GCM-wrapped X25519 private key |
 | `Identity.seq` | uint32 | Next send sequence |
+| `Identity.publicId` | string | Base64 Ed25519 public key |
 | `PendingFile.expiresAtMs` | int64 | Offer expiry |
 
 ## Configuration Constants
@@ -168,12 +178,16 @@ This file records names that must stay consistent across Python, Dart, Kotlin, a
 | `TRACKER_BACKOFF_MAX_MS` | 30000 | Reconnect backoff cap |
 | `TRACKER_RESET_REPEATS` | 3 | Boot reset broadcasts |
 | `TRACKER_RESET_GAP_MS` | 200 | Boot reset pacing |
+| `TRACKER_RESET_JITTER_MS` | 2000 | Client re-registration spread after a reset |
 | `MAP_RECENT_WINDOW_MS` | 600000 | Push map updates to recently contacted devices |
 | `SUPERNODE_PROBE_TIMEOUT_MS` | 2000 | Probe wait |
 | `SUPERNODE_OFFER_TIMEOUT_MS` | 2000 | Offer wait |
 | `SUPERNODE_MAX_CANDIDATES` | 5 | Offers per check |
 | `SUPERNODE_CHECK_INTERVAL_MS` | 10000 | Per-node check rate limit |
 | `SUPERNODE_CHECK_TIMEOUT_MS` | 3000 | Client wait for the check response |
+| `DM_REQUEST_RETRY_MS` | 5000 | One automatic `dm-request` retry |
+| `DM_REQUEST_TIMEOUT_MS` | 65000 | Requester gives up after the last send |
+| `DM_REQUEST_TTL_MS` | 60000 | Receiver's pending request expiry |
 | `MAP_REQUEST_INTERVAL_MS` | 10000 | Per-supernode map request rate limit |
 | `REGISTRY_ARENA_BYTES` | 65536 | RAM arena, about 712 rows |
 | `REGISTRY_RECORD_BYTES` | 92 | Packed DeviceRecord |

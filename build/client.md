@@ -65,7 +65,7 @@
    1. Content is encrypted with X25519 + HKDF-SHA256 + XChaCha20-Poly1305.
    2. Shared secret: X25519(my private key, peer public key), expanded with HKDF-SHA256 using info `educhat-dm-v1` and salt equal to the UTF-8 bytes of the two base64 public IDs sorted lexicographically and concatenated. The output is a 32-byte key.
    3. Each message uses a random 24-byte nonce. The cipher is XChaCha20-Poly1305, not the 12-byte-nonce IETF variant.
-   4. Associated data is `message_id | sender_id | target_id | timestamp_ms`, with a decimal integer timestamp and single spaces around each `|`.
+   4. Associated data is `message_id | public_id | target_id | timestamp_ms`, with `public_id` taken from the sender envelope, a decimal integer timestamp, and single spaces around each `|`.
    5. The envelope is still signed, so the receiver can authenticate the sender independently of the encryption.
 5. Replay and duplicates
    1. Every device packet carries a persisted `seq`. Receivers keep `highest_seq` plus a 64-bit window per sender and drop old or duplicate values.
@@ -96,10 +96,10 @@ ISAR stores:
 | Collection | Fields | Purpose |
 |---|---|---|
 | Message | `id`, `conversationId`, `senderId`, `senderName`, `senderSeq`, `content`, `timestampMs`, `channel`, `type`, `state`, `isOutgoing` | Chat history and transfer state |
-| Conversation | `id`, `kind` (`vlan`, `university`, `dm`), `peerId`, `state`, `lastMessageAt`, `unreadCount` | Chat list and DM request state |
+| Conversation | `id`, `kind` (`vlan`, `university`, `dm`), `peerId`, `state`, `requestId`, `requestExpiresAtMs`, `lastMessageAtMs`, `unreadCount` | Chat list and pending DM request state |
 | Peer | `publicId`, `encryptionKey`, `displayName`, `bio`, `avatarHash`, `lastAddress`, `lastContactAgeMs`, `isBlocked` | Profiles and lookup cache |
-| SeenMessage | `messageId`, `seenAt` | 20,000-entry duplicate suppression window |
-| ReplayState | `senderId`, `highestSeq`, `updatedAt` | Replay window across restarts |
+| SeenMessage | `messageId`, `seenAtMs` | 20,000-entry duplicate suppression window |
+| ReplayState | `senderId`, `highestSeq`, `updatedAtMs` | Replay window across restarts |
 | MapState | `trackerBootId`, `mapEpoch`, `localSupernodeId`, `localSupernodeAddress`, `entriesJson` | Supernode map cache |
 | Identity | `signingKey`, `encryptionKey`, `seq`, `publicId`, `displayName`, `bio` | Local identity and send counter |
 | PendingFile | `fileId`, `peerId`, `name`, `size`, `sha256`, `state`, `expiresAtMs` | Accepted or offered transfers |
@@ -114,6 +114,8 @@ Rules:
 6. The database is local only. No collection is synchronized to a server.
 7. ISAR is used through the maintained `isar_community` 3.3.x fork, which keeps the ISAR API and includes Android 16 KB page-size fixes. SQL is not part of this design.
 8. If an identity record exists but `seq` is missing or zero, discard the identity and create a new one. Never reuse a public ID with a lower `seq`, because the tracker rejects it.
+9. `Identity` is a singleton row. `signingKey` and `encryptionKey` store AES-GCM-wrapped private-key blobs, never raw keys. The wrapping key lives in Android Keystore; ISAR does not encrypt fields by itself. Only `publicId`, `displayName`, and `bio` are plaintext.
+10. The `Identity` row is never exported or synchronized. Losing the Keystore key makes the identity unrecoverable in v1, so the user must create a new one.
 
 # Connection Lifecycle
 ---
@@ -123,13 +125,13 @@ Rules:
    2. Open the database and load conversations and peers.
    3. Start the native socket service.
 2. Tracker discovery
-   1. Broadcast `WHO_IS_TRACKER?` on UDP 5000 and 5001 and collect replies for 2 seconds.
+   1. Broadcast `WHO_IS_TRACKER?` on the local VLAN over UDP 5000 and 5001 and collect replies for 2 seconds.
    2. Try the last-known tracker address.
    3. Fall back to the optional Gist address if internet is available.
    4. Send `connection-request` to each candidate. Accept the first `connection-challenge` that verifies against the pinned tracker key and echoes the right nonce.
 3. Registration
    1. `connection-request` -> `connection-challenge` -> `connection-confirm` -> `connection-response`.
-   2. Retry a lost step every second for 10 seconds. Each retry starts a fresh challenge.
+   2. Retry a lost `connection-request` or `connection-challenge` every second for 10 seconds, with a fresh challenge each time. If a `connection-confirm` was sent but the response was lost, resend the identical confirm once; otherwise restart with a fresh challenge and a higher `seq`.
    3. On `registry-full`, show network busy and wait `retry_after_ms` before retrying. `arena-full` clears after eviction; `subnet-limit` clears only when a subnet entry leaves the map.
    4. Store the role, local supernode, `map_epoch`, and `tracker_boot_id`. If `local_supernode` is null, `university` sending is disabled until a later lookup or update provides one.
    5. Apply `supernode-update` chunks for the local subnet. A supernode assembles the full map. If the local subnet has no entry, clear `local_supernode` and disable `university` sending until a later update or lookup.
@@ -147,7 +149,7 @@ Rules:
    3. Repeat history sync because the local supernode may have changed.
 7. Tracker reset
    1. On `tracker-reset`, verify the pinned signature and deduplicate by `tracker_boot_id`.
-   2. Clear the cached map epoch and re-register.
+   2. Clear the cached map epoch. Wait a random 0 to `TRACKER_RESET_JITTER_MS`, then re-register so the reset does not produce a registration burst.
 8. Reconnect
    1. A tracker request timeout or a failed history sync is the offline signal. A missing `relay-ack` triggers `supernode-check` instead.
    2. Return to discovery with backoff: 2s, 4s, 8s, capped at 30s.
@@ -202,11 +204,14 @@ Rules:
    4. Send `presence-request` to that address and wait 2 seconds for `presence-response`. On a response, update the peer's cached address to the source address of the response.
    5. No response means the peer is unavailable now. Do not create a conversation and do not queue the message.
 2. Request and accept
-   1. Send `dm-request` with an encrypted intro.
-   2. The receiver sees an incoming request and accepts or declines.
-   3. The receiver sends `dm-response` with `request_message_id` and the decision. The requester matches it to the outstanding `dm-request` before changing state.
-   4. Both sides create an `active` conversation on accept.
-   5. A blocked ID is rejected before the request is stored.
+   1. Send `dm-request` with an encrypted intro. The conversation enters `requested` and records the request message ID with `requestExpiresAtMs` set to 65 seconds ahead.
+   2. If no `dm-response` arrives within 5 seconds, resend the request once with a new `message_id` and `seq`, and set `retry_of` to the request being replaced. The new ID replaces the outstanding ID. The receiver replaces the pending request for that peer rather than adding a second entry.
+   3. If no response arrives within 65 seconds of the last send, mark the conversation `unavailable` and ignore any later response. There is one automatic retry only. The user may start over manually; nothing is queued.
+   4. The receiver sees one incoming request per peer and accepts or declines. It sends `dm-response` with the current `request_message_id`. A retry whose `retry_of` matches an already-answered request gets the cached decision; a new request with `retry_of: null` after a decline is shown again.
+   5. The requester matches `request_message_id` to the current outstanding ID before changing state. Both sides create an `active` conversation on accept.
+   6. The user may cancel a pending request. The conversation becomes `unavailable`, the request ID is no longer outstanding, and a late response is ignored. No cancel packet is sent.
+   7. An unanswered incoming request expires after 60 seconds and becomes `declined`. Accept and decline are disabled after expiry. The receiver sends no packet because the requester has already timed out. The receiver's TTL is shorter than the requester's timeout, so an accept cannot be sent after the requester has given up.
+   8. A blocked ID is rejected before the request is stored.
 3. Messages
    1. Encrypt the text to the peer.
    2. Send `dm-message` directly to the peer's address.
@@ -223,7 +228,7 @@ Rules:
    2. Both participants must be online. Offline delivery is not implemented in this build.
 6. Requests
    1. Incoming requests are stored in a Requests tab.
-   2. Declined requests stay declined; a new request requires an explicit retry.
+   2. Declined requests stay declined for that request; a new user-initiated request uses `retry_of: null` and may be shown again.
    3. Blocked IDs cannot send requests.
 
 # Files
@@ -265,18 +270,25 @@ Rules:
    2. Kotlin owns UDP/TCP sockets, framing, network callbacks, and the foreground service. Dart owns protocol logic, crypto, ISAR, and UI.
    3. Kotlin and Dart communicate over a `MethodChannel` for commands and an `EventChannel` for inbound packets. The native side keeps a bounded 512-packet queue while the UI engine is detached and drops the oldest group message first.
    4. Acquire a `MulticastLock` before opening the broadcast/multicast listener. Broadcast may work without it, but the lock is acquired for consistency.
-   5. Register a network callback to detect subnet changes and re-register.
-3. Background
+   5. Register a network callback with `ConnectivityManager.registerDefaultNetworkCallback()` and handle `onLinkPropertiesChanged`, `onLost`, and `onAvailable`. Read `LinkProperties.linkAddresses` for the IPv4 address and prefix, and derive the broadcast address from the matching `InterfaceAddress`. Do not use deprecated `WifiInfo.getIpAddress()` or `WifiManager` for addressing.
+   6. On a prefix, interface, or address change, recalculate the broadcast address and re-register with the new `subnet` and `prefix`.
+3. Bulk transfers
+   1. UDP packets and TCP control headers cross the platform channel. File and avatar payload bytes never do.
+   2. For an inbound file or avatar frame, Kotlin reads the header, pauses the socket, and forwards the header to Dart. Dart validates it against the accepted offer and answers within 5 seconds; otherwise Kotlin closes the connection. On accept, Kotlin streams the payload to a generated temporary path, computes SHA-256, and emits progress and a final path/hash event. Dart verifies the hash and tells Kotlin to commit the file or delete it.
+   3. For an outbound file, Dart passes the path and metadata. Kotlin opens TCP 5002, sends the signed header, streams the bytes, computes SHA-256 and progress, and reports completion or failure.
+   4. A `history-response` is capped at 1 MB. Kotlin forwards the header and body to Dart as one event. A larger frame closes the connection.
+   5. TCP bulk data never enters the 512-packet UDP queue.
+4. Background
    1. Use `FOREGROUND_SERVICE_REMOTE_MESSAGING`, not `FOREGROUND_SERVICE_DATA_SYNC`. Android 15+ limits `dataSync` to 6 hours per 24 hours and calls `Service.onTimeout()`.
    2. Handle `onTimeout()` by closing sockets, posting a notification, and restarting the service when the app returns to the foreground.
    3. Show a persistent notification while connected.
    4. Do not promise background delivery. The OS and OEM battery policies can kill the service.
    5. Reconnect on resume.
-4. Battery
+5. Battery
    1. There is no heartbeat. An idle normal node sends no periodic traffic.
    2. A supernode broadcasts an inventory every 60 seconds per channel; that is the only periodic traffic.
    3. Do not add a presence timer to replace the removed heartbeat.
-5. Unverified
+6. Unverified
    1. Receiving broadcast and multicast in the background (Tests.md).
    2. Non-root ability to keep sockets alive indefinitely (Tests.md).
    3. `FOREGROUND_SERVICE_REMOTE_MESSAGING` behavior across OEM battery policies.
@@ -294,7 +306,7 @@ Rules:
 2. Android background reliability
    1. Whether the remote-messaging foreground service survives typical OEM battery policies.
 3. Tracker address changes
-   1. How every device learns a new tracker IP without user action. Discovery handles the local case; the internet fallback is optional.
+   1. How every device learns a new tracker IP without user action. Discovery handles only the local VLAN; the cached address and optional internet fallback cover the rest.
 4. Profile pictures
    1. Avatar caching and refresh policy. The 256 KB size limit is fixed in packets.md.
 5. Multiple devices

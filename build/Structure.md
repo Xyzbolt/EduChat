@@ -21,7 +21,7 @@ EduChat is a serverless chat and file-sharing platform for the university networ
 1. Flutter
 Use for the front-end.
 2. Dart and Native Kotlin
-Kotlin owns sockets, framing, the foreground service, and network callbacks. Dart owns protocol logic, crypto, ISAR, and UI.
+Kotlin owns sockets, framing, the foreground service, and network callbacks. Dart owns protocol logic, crypto, ISAR, and UI. File and avatar bytes stay in Kotlin: only headers, progress, and completion events cross the platform channel. A history frame, capped at 1 MB, is forwarded whole.
 3. ISAR
 Use the `isar_community` 3.3.x fork. It keeps the ISAR API and includes Android 16 KB page-size fixes. Stores recent messages, DM history, known peers, the seen-message window, replay state, and the cached supernode map.
 
@@ -110,7 +110,7 @@ app/
 └── android/app/src/main/kotlin/.../EduChatService.kt
 ```
 
-`EduChatService.kt` owns the sockets and the foreground service. Dart talks to it over a `MethodChannel` for commands and an `EventChannel` for inbound packets. The native side keeps a bounded 512-packet queue while the UI engine is detached.
+`EduChatService.kt` owns the sockets and the foreground service. Dart talks to it over a `MethodChannel` for commands and an `EventChannel` for inbound packets. The native side keeps a bounded 512-packet queue while the UI engine is detached. That queue carries UDP control packets only; TCP bulk payloads are streamed to disk or forwarded once and never enter the queue.
 
 ## Planned Tracker Firmware
 ```
@@ -179,7 +179,7 @@ firmware/
 8. Relays `tracker-reset` to its subnet and peer supernodes.
 
 ## Tracker:
-1. Boots with a static address, picks a random `tracker_boot_id`, and broadcasts `tracker-reset` three times.
+1. Boots with a static address, picks a random `tracker_boot_id`, and broadcasts the signed `tracker-reset` three times.
 2. Accepts challenge-based registration and maintains the RAM-only device registry.
 3. Answers lookups by public key with address, subnet, role, and last-contact age.
 4. Selects one supernode per subnet and replaces it only after an on-demand probe fails.

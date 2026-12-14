@@ -30,7 +30,7 @@
 - [x] Write initial build outlines (5f0924a)
 - [x] Verify UDP broadcast and multicast inside a VLAN (Tests.md, 2026-11-30)
 - [x] Verify UDP and TCP p2p across VLANs (Tests.md, 2026-11-30)
-- [x] Create `files.md` and `variable.md` (this doc pass)
+- [x] Create `files.md` and `variable.md` (834b4aa)
 - [ ] Review and freeze this document set
 - [ ] Freeze packet schema v1 and the canonical-JSON test vector (packets.md)
 - [ ] Add cross-language canonical-JSON and packet-size tests to Tests.md
@@ -112,6 +112,7 @@
 - [ ] Handle `found: false` or no presence response with an `unavailable` state; no queueing (client.md, DMs)
 - [ ] Implement `profile-request` / `profile-response` with nonce correlation (packets.md, Profiles)
 - [ ] Implement `dm-request` and `dm-response` with accept/decline and `request_message_id` (packets.md, DMs)
+- [ ] Implement the one retry, 65-second timeout, cancel, and 60-second incoming request expiry (client.md, DMs)
 - [ ] Implement XChaCha20-Poly1305 encryption with the 384-byte text cap (client.md, DMs)
 - [ ] Drop `dm-message` unless the conversation is `active` (client.md, Security)
 - [ ] Implement `dm-ack`, verify the recipient and ack ID, and the `delivered` state (packets.md, dm-ack)
@@ -140,6 +141,8 @@
 - [ ] Implement the group chat, DM list, DM request, and DM screens (Structure.md, Program Flow)
 - [ ] Implement the native Kotlin foreground service for sockets (client.md, Android Constraints)
 - [ ] Implement the `MethodChannel` command path and `EventChannel` packet path with a 512-packet queue (Structure.md, Planned Android App)
+- [ ] Implement the `ConnectivityManager` callback and re-register on prefix changes (client.md, Android Constraints)
+- [ ] Stream TCP file/avatar payloads in Kotlin and forward only headers, progress, and completion (client.md, Android Constraints)
 - [ ] Use `FOREGROUND_SERVICE_REMOTE_MESSAGING` and handle `onTimeout()` (client.md, Android Constraints)
 - [ ] Acquire `MulticastLock` and handle network changes (client.md, Android Constraints)
 - [ ] Request and verify all permissions in client.md
@@ -158,6 +161,7 @@
 - [ ] Use `esp_timer` monotonic milliseconds for all ages and reject wall-clock code (tracker.md, Hardware Constraints)
 - [ ] Sign each `supernode-update` once and pace sends through a FreeRTOS TX queue (tracker.md, Protocol)
 - [ ] Implement the fixed 512-slot rate limiter and the cheap-check-first order (tracker.md, Security)
+- [ ] Implement fixed-pool JSON parsing and preallocated Ed25519 contexts with no receive-path heap allocation (tracker.md, Hardware Constraints)
 - [ ] Implement the 64-slot challenge table with a 10-second TTL (packets.md, connection-challenge)
 - [ ] Implement `tracker-reset` and the on-demand election flow (tracker.md, Protocol)
 - [ ] Test a full arena, eviction, and `registry-full` handling (tracker.md, Registry)

@@ -63,6 +63,8 @@ The tracker is an ESP32 with a static address on the university network.
 
 **Step 6 (Register):** The app completes the challenge/confirm exchange. A lost packet is retried every second for up to 10 seconds. UDP can lose packets, so a missing response is retried, not treated as a failure.
 
+Discovery is per-VLAN. A node on a different VLAN cannot hear the shout or the `TRACKER_IS` replies; it needs a cached tracker address or the optional Gist fallback, then uses unicast, which works across VLANs. `tracker-reset` has the same limit: it is broadcast only on the tracker's VLAN and reaches other VLANs only through a supernode that heard it and forwarded the unchanged packet.
+
 # Presence
 ---
 
@@ -113,8 +115,8 @@ Every node binds UDP 5001 for its whole lifetime. Tracker traffic must originate
 # Failure Modes
 ---
 
-1. **Tracker IP changes:** discovery broadcast finds the new address; last-known address is the fallback. If both fail, the app is offline and retries with backoff (2s, 4s, 8s, capped at 30s).
-2. **Tracker reboots:** the RAM registry is empty and `tracker_boot_id` changes. The tracker broadcasts `tracker-reset`; supernodes relay it; devices re-register. A device that misses it re-registers on its next tracker interaction. Until then, lookups for it return `found: false`.
+1. **Tracker IP changes:** discovery broadcast finds the new address on the tracker's own VLAN; other VLANs rely on the cached address or the optional Gist fallback. If both fail, the app is offline and retries with backoff (2s, 4s, 8s, capped at 30s).
+2. **Tracker reboots:** the RAM registry is empty and `tracker_boot_id` changes. The tracker broadcasts `tracker-reset` on its own VLAN; supernodes that hear it relay the unchanged packet. Devices re-register after a random 0-2 second jitter. A device that misses it re-registers on its next tracker interaction. Until then, lookups for it return `found: false`. A VLAN whose supernode missed the reset waits for its next tracker request.
 3. **Supernode goes offline:** detection is on demand. A missing `relay-ack` or two failed history syncs triggers `supernode-check`. The tracker probes for 2 seconds, then offers the role to the next candidate by `first_seq`. It sends `supernode-update` to all supernodes, recently contacted devices in the subnet, and the requester.
 4. **Supernode history loss:** history held only by the dead supernode is lost. Other nodes still have their own last 200 messages; recovery from peers is future work.
 5. **UDP loss:** messages carry IDs and `seq`; duplicates and replays are dropped. Group chat is best-effort; relay acks and inventory/NACK fill gaps. DMs use direct acks.
@@ -123,3 +125,4 @@ Every node binds UDP 5001 for its whole lifetime. Tracker traffic must originate
 8. **Split subnet:** if broadcast is blocked, local chat and discovery fail while p2p still works. The app reports "no local network" instead of pretending to be connected.
 9. **Android background kill:** sockets die when the OS kills the process. The app reconnects on resume; reliability in the background is still a Working Limitation.
 10. **Clock skew:** timestamps are not used for security, so an unsynchronized clock only affects displayed times, history ordering, and file-offer expiry, not replay protection.
+11. **Multi-VLAN discovery and reset:** broadcast does not cross VLANs. A node without a cached tracker address cannot discover the tracker from another VLAN, and a reset propagates only through supernodes that heard it. This is a known v1 limitation, not a registration error.

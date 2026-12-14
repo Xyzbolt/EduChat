@@ -109,7 +109,8 @@ The design documents in [`build/`](build/) are the canonical specification. The 
 
 - The tracker is UDP-only; TCP is too much load
 - The registry is RAM-only and has no fixed device count. Capacity is reported from the RAM arena; a reboot loses it
-- The supernode map is capped at 64 subnets per tracker
+- The supernode map is capped at 64 subnets per tracker. Sixty-four distinct claimed subnets can fill it, and supernode rows are not evicted
+- A device's `subnet/prefix` claim is checked only against its source address. The tracker cannot attest the real on-link prefix, so a wider claim can pollute the map
 - No runtime flash writes for protocol state are allowed
 - No RTC or NTP: all ages use monotonic uptime
 - The tracker answers lookups with a last-contact age, not an online flag
@@ -118,6 +119,7 @@ The design documents in [`build/`](build/) are the canonical specification. The 
 
 - Need a way to communicate to every device on EduChat that the tracker's IP changed
 - Discovery handles the local case; the last-known address is the fallback
+- Discovery and `tracker-reset` broadcasts do not cross VLANs. Relay depends on a supernode that heard the reset, so some VLANs learn about a reboot only on their next tracker request
 - A device that misses the reset re-registers on its next tracker interaction
 
 ### Presence

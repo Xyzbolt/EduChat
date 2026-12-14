@@ -42,11 +42,12 @@
 - [ ] A 350-byte group message whose JSON escaping would exceed 800 bytes is rejected by the sender
 - [ ] A `broadcast-request` wrapping a maximum 800-byte group message stays under 1200 bytes
 - [ ] A `recovery-response` wrapping a maximum group message stays under 1200 bytes
-- [ ] A 384-byte DM with a 32-byte ASCII display name stays under 1200 bytes
+- [ ] A 384-byte `dm-request` with a 32-byte ASCII display name and `retry_of` stays under 1200 bytes
+- [ ] A display name or bio containing C0/C1 control characters is rejected
 - [ ] A DM whose serialized packet would exceed 1200 bytes is rejected by the sender
 - [ ] An `inventory` with 10 IDs stays under 1200 bytes
 - [ ] A `nack` with 20 IDs stays under 1200 bytes
-- [ ] A `supernode-update` chunk with 5 entries and a `request_nonce` stays under 1200 bytes
+- [ ] A `supernode-update` chunk with 5 entries, maximum-length public IDs and IPv4 addresses, and a `request_nonce` stays under 1200 bytes
 - [ ] The sender refuses an oversized datagram instead of fragmenting it
 
 ## Replay and ordering:
@@ -82,6 +83,7 @@
 - [ ] A missing `relay-ack` triggers one rate-limited `supernode-check`
 - [ ] A `supernode-probe` timeout starts an election
 - [ ] A second `supernode-check` for the same subnet is coalesced while a probe or election is active
+- [ ] A check during an active election receives `alive: false` immediately and does not start another election
 - [ ] `supernode-check-response` with `alive: false` arrives immediately and the result follows in `supernode-update`
 - [ ] A `supernode-check` naming a device that is not the subnet's supernode is dropped
 - [ ] `supernode-offer` / `supernode-accept` promotes the next candidate
@@ -101,6 +103,15 @@
 ## DMs and files:
 - [ ] A `dm-message` before `dm-response` accept is dropped
 - [ ] A `dm-response` with the wrong `request_message_id` is ignored
+- [ ] A `dm-response` for a superseded, expired, or canceled request is ignored
+- [ ] A DM request with no response is retried once with a new `message_id` and `seq`
+- [ ] The automatic retry sets `retry_of` to the request it replaces
+- [ ] A retry whose `retry_of` matches an answered request gets the cached decision
+- [ ] A new request with `retry_of: null` after a decline is shown again
+- [ ] A request with `retry_of: null` for an active peer is answered accepted without creating a second conversation
+- [ ] Canceling a pending request makes the conversation `unavailable` and ignores a late accept
+- [ ] An unanswered incoming request expires after 60 seconds and cannot be accepted
+- [ ] A repeated `dm-request` for a peer with a pending request replaces it without adding a second entry
 - [ ] A DM packet with the wrong `target_id` or a sender outside the conversation is dropped
 - [ ] A `presence-response` with the wrong `public_id`, `target_id`, or nonce is ignored
 - [ ] A `profile-response` whose `public_id` is not `target_id` is ignored
@@ -114,9 +125,12 @@
 ## Tracker recovery:
 - [ ] A tracker reboot empties the registry and lookups return `found: false`
 - [ ] `tracker-reset` is relayed by a supernode to its subnet
+- [ ] A relayed `tracker-reset` is byte-identical and its signature still verifies
+- [ ] Devices wait 0-2 seconds of random jitter before re-registering after a reset
 - [ ] Devices re-register and lookups recover after the reset
 - [ ] The tracker serves lookups during a full registry after evicting a non-supernode row
 - [ ] `registry-full` with reason `arena-full` is returned only when no row can be evicted; `subnet-limit` is returned for a 65th subnet
+- [ ] A supernode row is never evicted to make space for a normal node
 
 
 # Android
@@ -140,6 +154,10 @@
 - [ ] The 512-packet native queue drops the oldest group message under load
 - [ ] ISAR opens with the `isar_community` 3.3.x fork on a 16 KB page-size device
 - [ ] No heartbeat or presence-probe timer is scheduled; the only periodic timer is the supernode inventory
+- [ ] A prefix or link-property change from `ConnectivityManager` triggers re-registration with the new subnet
+- [ ] File and avatar payload bytes never cross the platform channel; only headers, progress, and completion do
+- [ ] A bulk header not answered by Dart within 5 seconds closes the TCP connection
+- [ ] A `history-response` up to 1 MB is forwarded to Dart as one event
 
 
 # ESP-32
@@ -171,5 +189,9 @@
 - [ ] The receive handler never sleeps
 - [ ] The 512-slot rate limiter runs before JSON parsing and signature verification
 - [ ] A malformed flood does not reach the Ed25519 verifier
+- [ ] A datagram over 1200 bytes is rejected before JSON parsing and signature verification
+- [ ] A JSON token array over the fixed pool is rejected before signature verification
+- [ ] The receive path makes no heap allocation; the parser uses a static arena
+- [ ] Update, inventory, NACK, and map arrays are rejected above 5, 10, 20, and 64 entries
 - [ ] WPA2-Enterprise builds with `esp_eap_client.h`
 - [ ] Wi-Fi loss and reconnect do not mass-expire rows

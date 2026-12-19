@@ -107,28 +107,28 @@
 # Phase 6 - DMs (Online)
 ---
 
-- [ ] Look up a peer by public ID before sending a DM (packets.md, Lookup)
-- [ ] Send `presence-request` and wait 2 seconds for `presence-response` (packets.md, presence-request)
-- [ ] Handle `found: false` or no presence response with an `unavailable` state; no queueing (client.md, DMs)
+- [x] Look up a peer by public ID before sending a DM (packets.md, Lookup) (156ea88)
+- [x] Send `presence-request` and wait 2 seconds for `presence-response` (packets.md, presence-request) (156ea88)
+- [x] Handle `found: false` or no presence response with an `unavailable` state; no queueing (client.md, DMs) (156ea88)
 - [ ] Implement `profile-request` / `profile-response` with nonce correlation (packets.md, Profiles)
-- [ ] Implement `dm-request` and `dm-response` with accept/decline and `request_message_id` (packets.md, DMs)
+- [x] Implement `dm-request` and `dm-response` with accept/decline and `request_message_id` (packets.md, DMs) (156ea88)
 - [ ] Implement the one retry, 65-second timeout, cancel, and 60-second incoming request expiry (client.md, DMs)
 - [x] Implement XChaCha20-Poly1305 encryption with the 384-byte text cap (client.md, DMs) (76a7f47)
-- [ ] Drop `dm-message` unless the conversation is `active` (client.md, Security)
-- [ ] Implement `dm-ack`, verify the recipient and ack ID, and the `delivered` state (packets.md, dm-ack)
+- [x] Drop `dm-message` unless the conversation is `active` (client.md, Security) (156ea88)
+- [x] Implement `dm-ack`, verify the recipient and ack ID, and the `delivered` state (packets.md, dm-ack) (156ea88)
 - [ ] Add the DM list, request screen, and active conversation screen (Structure.md, Program Flow)
 - [ ] Test tampering, wrong recipient, replay, duplicate delivery, and an offline peer
-- [ ] Asynchronous delivery is intentionally not part of this phase (see Deferred)
+- [x] Asynchronous delivery is intentionally not part of this phase (see Deferred) (156ea88) — online-only DMs
 
 # Phase 7 - File Sharing
 ---
 
-- [ ] Implement `file-offer`, `file-accept`, and `file-decline` with a 10-minute expiry (packets.md, Files)
-- [ ] Open TCP 5002 and send the `file-transfer` frame (packets.md, TCP Bulk Transfer)
-- [ ] Verify `public_id`, `target_id`, `file_id`, `payload_size`, and `sha256` against the accepted offer (client.md, Files)
-- [ ] Enforce the 8 KB header cap and 30-second idle timeout (packets.md, TCP Bulk Transfer)
-- [ ] Stream to a temporary file and verify SHA-256 before keeping it (client.md, Files)
-- [ ] Enforce the 200 MB limit and reject invalid sizes (client.md, Files)
+- [x] Implement `file-offer`, `file-accept`, and `file-decline` with a 10-minute expiry (packets.md, Files) (156ea88)
+- [x] Open TCP 5002 and send the `file-transfer` frame (packets.md, TCP Bulk Transfer) (156ea88)
+- [x] Verify `public_id`, `target_id`, `file_id`, `payload_size`, and `sha256` against the accepted offer (client.md, Files) (156ea88)
+- [x] Enforce the 8 KB header cap and 30-second idle timeout (packets.md, TCP Bulk Transfer) (156ea88)
+- [x] Stream to a temporary file and verify SHA-256 before keeping it (client.md, Files) (156ea88)
+- [x] Enforce the 200 MB limit and reject invalid sizes (client.md, Files) (156ea88)
 - [ ] Add progress, cancel, and failure states (client.md, Files)
 - [ ] Test interrupted transfer, hash mismatch, header mismatch, and peer disconnect
 

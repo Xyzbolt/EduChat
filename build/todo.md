@@ -146,14 +146,14 @@
 - [ ] Use `FOREGROUND_SERVICE_REMOTE_MESSAGING` and handle `onTimeout()` (client.md, Android Constraints)
 - [ ] Acquire `MulticastLock` and handle network changes (client.md, Android Constraints)
 - [ ] Request and verify all permissions in client.md
-- [x] Remove every heartbeat or presence timer from the client (client.md, Roles) (d213afa)
+- [x] Remove every heartbeat or presence timer from the client (client.md, Roles) (d213afa, f6b8c3f)
 - [ ] Persist state across app restart and reconnect on resume — Dart state persists; a lifecycle resume hook is not wired
 - [ ] Test foreground and background packet reception (Tests.md, Android) — needs a device
 
 # Phase 9 - ESP32 Tracker
 ---
 
-- [x] Port the tracker to C++ using the 92-byte `DeviceRecord` in packets.md (7c544e8)
+- [x] Port the tracker to C++ using the 92-byte `DeviceRecord` in packets.md (7c544e8, 5a40a0b)
 - [ ] Verify Ed25519 signing and verification performance on the ESP32
 - [ ] Connect with WPA2-Enterprise using `esp_eap_client.h` and reconnect after link loss (tracker.md, Hardware Constraints) — implemented; hardware test pending
 - [ ] Allocate the registry arena from free heap and report `registry_capacity` (tracker.md, Registry) — implemented; hardware test pending
@@ -162,7 +162,7 @@
 - [ ] Sign each `supernode-update` once and pace sends through a FreeRTOS TX queue (tracker.md, Protocol)
 - [x] Implement the fixed 512-slot rate limiter and the cheap-check-first order (tracker.md, Security) (7c544e8) — hardware flood test pending
 - [ ] Implement fixed-pool JSON parsing and preallocated Ed25519 contexts with no receive-path heap allocation (tracker.md, Hardware Constraints) — `StaticJsonDocument` is fixed; response `String` temporaries still allocate
-- [x] Implement the 64-slot challenge table with a 10-second TTL (packets.md, connection-challenge) (7c544e8)
+- [x] Implement the 64-slot challenge table with a 10-second TTL (packets.md, connection-challenge) (7c544e8, 5a40a0b)
 - [x] Implement `tracker-reset` and the on-demand election flow (tracker.md, Protocol) (7c544e8) — direct candidate promotion; probe/offer handshake pending
 - [ ] Test a full arena, eviction, and `registry-full` handling (tracker.md, Registry)
 - [ ] Measure power draw and stability over 24 hours

@@ -207,8 +207,9 @@ static void removeRegistryAt(size_t index) {
     uint8_t nextKey[32];
     memcpy(nextKey, registry[next].signingKey, 32);
     size_t home = registryHome(nextKey);
-    bool movable = hole < next ? (home > hole && home <= next)
-                               : (home > hole || home <= next);
+    // Move the successor only while the hole still lies on its probe chain.
+    bool movable = home <= next ? (home <= hole && hole <= next)
+                                : (hole >= home || hole <= next);
     if (!movable) return;
     registry[hole] = registry[next];
     registry[next] = DeviceRecord{};

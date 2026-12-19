@@ -236,3 +236,8 @@ All packets are UDP and are defined in packets.md.
    1. No presence sweep runs and no rows are expired by time, so an outage does not mass-expire the registry.
    2. Clients re-register on reconnect or on their next failed tracker request.
    3. After a long outage, `last_contact_age_ms` grows and is only a hint; the presence probe still decides reachability.
+
+## Implementation notes (2026-12-20)
+
+- `firmware/tracker/tracker.ino:762` handles `supernode-check` with immediate candidate promotion. The probe/offer handshake in Protocol section 3 is not implemented in the ESP32 build yet; the RAM-only registry and signed `supernode-update` path are implemented at `firmware/tracker/tracker.ino:525`.
+- `firmware/tracker/tracker.ino:886` allocates the registry from free heap at boot and reports capacity; no protocol state is written to flash.

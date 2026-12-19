@@ -311,3 +311,8 @@ Rules:
    1. Avatar caching and refresh policy. The 256 KB size limit is fixed in packets.md.
 5. Multiple devices
    1. Whether one identity can be active on more than one device. Not supported in v1.
+
+## Implementation notes (2026-12-20)
+
+- `app/lib/services/network_service.dart:303` performs challenge registration from Dart UDP sockets and removes periodic registration; `app/lib/screens/chat_screen.dart:12` exposes channels, DMs, and files as a terminal REPL.
+- The Flutter build does not include the Kotlin foreground service from the Android section. Sockets live in the Dart isolate, so background reception remains pending.

@@ -239,3 +239,19 @@ Automated with `PYTHONPATH=src python -m unittest discover -s src/tests -t src` 
 
 ## Live smoke test:
 - [x] A desktop client registered over UDP with a local tracker on the active interface, received `role: supernode`, and sent a signed `vlan` message (2026-12-14)
+
+# Flutter (app/)
+---
+
+Automated with `flutter analyze lib`, `flutter test`, and `flutter build linux --debug` on 2026-12-20.
+
+## Static and unit checks:
+- [x] `flutter analyze lib` reports no issues
+- [x] Dart canonical JSON sorts keys recursively and emits lowercase unicode control escapes
+- [x] Dart canonical JSON rejects floats and duplicate keys
+- [x] A signed Linux debug bundle builds successfully
+
+## Pending device checks:
+- [ ] An Android debug APK builds with the declared permissions
+- [ ] Two Flutter clients register, chat, exchange DMs, and transfer a file on a LAN
+- [ ] A tracker reset causes a Flutter client to re-register once

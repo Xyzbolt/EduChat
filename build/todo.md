@@ -135,7 +135,7 @@
 # Phase 8 - Android App
 ---
 
-- [ ] Create the Flutter project using the `app/` tree in Structure.md
+- [x] Create the Flutter project using the `app/` tree in Structure.md (0767f85)
 - [ ] Use the `isar_community` 3.3.x ISAR fork and the collections in client.md (client.md, Local Storage)
 - [ ] Implement sign-up with username, bio, and optional avatar
 - [ ] Implement the group chat, DM list, DM request, and DM screens (Structure.md, Program Flow)
@@ -146,24 +146,24 @@
 - [ ] Use `FOREGROUND_SERVICE_REMOTE_MESSAGING` and handle `onTimeout()` (client.md, Android Constraints)
 - [ ] Acquire `MulticastLock` and handle network changes (client.md, Android Constraints)
 - [ ] Request and verify all permissions in client.md
-- [ ] Remove every heartbeat or presence timer from the client (client.md, Roles)
-- [ ] Persist state across app restart and reconnect on resume
-- [ ] Test foreground and background packet reception (Tests.md, Android)
+- [x] Remove every heartbeat or presence timer from the client (client.md, Roles) (d213afa)
+- [ ] Persist state across app restart and reconnect on resume — Dart state persists; a lifecycle resume hook is not wired
+- [ ] Test foreground and background packet reception (Tests.md, Android) — needs a device
 
 # Phase 9 - ESP32 Tracker
 ---
 
-- [ ] Port the tracker to C++ using the 92-byte `DeviceRecord` in packets.md
+- [x] Port the tracker to C++ using the 92-byte `DeviceRecord` in packets.md (7c544e8)
 - [ ] Verify Ed25519 signing and verification performance on the ESP32
-- [ ] Connect with WPA2-Enterprise using `esp_eap_client.h` and reconnect after link loss (tracker.md, Hardware Constraints)
-- [ ] Allocate the registry arena from free heap and report `registry_capacity` (tracker.md, Registry)
-- [ ] Remove every runtime flash write for protocol state from the tracker path (tracker.md, Hardware Constraints)
-- [ ] Use `esp_timer` monotonic milliseconds for all ages and reject wall-clock code (tracker.md, Hardware Constraints)
+- [ ] Connect with WPA2-Enterprise using `esp_eap_client.h` and reconnect after link loss (tracker.md, Hardware Constraints) — implemented; hardware test pending
+- [ ] Allocate the registry arena from free heap and report `registry_capacity` (tracker.md, Registry) — implemented; hardware test pending
+- [x] Remove every runtime flash write for protocol state from the tracker path (tracker.md, Hardware Constraints) (7c544e8)
+- [x] Use `esp_timer` monotonic milliseconds for all ages and reject wall-clock code (tracker.md, Hardware Constraints) (7c544e8)
 - [ ] Sign each `supernode-update` once and pace sends through a FreeRTOS TX queue (tracker.md, Protocol)
-- [ ] Implement the fixed 512-slot rate limiter and the cheap-check-first order (tracker.md, Security)
-- [ ] Implement fixed-pool JSON parsing and preallocated Ed25519 contexts with no receive-path heap allocation (tracker.md, Hardware Constraints)
-- [ ] Implement the 64-slot challenge table with a 10-second TTL (packets.md, connection-challenge)
-- [ ] Implement `tracker-reset` and the on-demand election flow (tracker.md, Protocol)
+- [x] Implement the fixed 512-slot rate limiter and the cheap-check-first order (tracker.md, Security) (7c544e8) — hardware flood test pending
+- [ ] Implement fixed-pool JSON parsing and preallocated Ed25519 contexts with no receive-path heap allocation (tracker.md, Hardware Constraints) — `StaticJsonDocument` is fixed; response `String` temporaries still allocate
+- [x] Implement the 64-slot challenge table with a 10-second TTL (packets.md, connection-challenge) (7c544e8)
+- [x] Implement `tracker-reset` and the on-demand election flow (tracker.md, Protocol) (7c544e8) — direct candidate promotion; probe/offer handshake pending
 - [ ] Test a full arena, eviction, and `registry-full` handling (tracker.md, Registry)
 - [ ] Measure power draw and stability over 24 hours
 

@@ -1,8 +1,7 @@
-
 # File Registry
 ---
 
-`Structure.md` is the guide. This file is the canonical registry for every file in the project and for every file added during implementation. Append new files at the end of the matching table with a one-line reason.
+`Structure.md` is the guide. This file is the canonical registry for every file in the project and for every file added during implementation. Append new files at the end of the matching table with a one-line reason and update the tree.
 
 ## Repository and Build Documents
 
@@ -32,35 +31,32 @@
 | `scripts/desktop_frontend/` | PySide6 prototype UI and network layer | Validates the desktop interaction model |
 | `scripts/tests/` | UDP/TCP, multicast, and unicast experiments | Keeps throwaway experiments out of the app tree |
 
-## Planned Android App
+## Flutter App (app/)
 
 | File | Purpose | Why it exists |
 |---|---|---|
-| `app/lib/main.dart` | Flutter entry point | Starts the app and the native service |
-| `app/lib/models/message.dart` | Message model | Shared chat and transfer state |
-| `app/lib/models/conversation.dart` | Conversation model | DM state and unread counts |
-| `app/lib/models/peer.dart` | Peer model | Cached profiles and addresses |
-| `app/lib/services/identity_service.dart` | Ed25519/X25519 keys and `seq` | Identity and replay counter |
-| `app/lib/services/database_service.dart` | ISAR setup and queries | Local persistence |
-| `app/lib/services/protocol_service.dart` | Envelope, canonical JSON, signatures | Keeps wire logic out of the UI |
-| `app/lib/services/network_service.dart` | UDP/TCP framing over the native channel | Dart side of the Kotlin boundary |
-| `app/lib/services/tracker_service.dart` | Discovery, challenge, registration, lookup | Tracker state machine |
-| `app/lib/services/file_service.dart` | Offers, transfers, hashes | File lifecycle |
-| `app/lib/screens/signup_screen.dart` | Key generation and profile setup | First-run flow |
-| `app/lib/screens/home_screen.dart` | Chat list | Main navigation |
-| `app/lib/screens/group_chat_screen.dart` | VLAN and university channels | Group chat |
-| `app/lib/screens/dm_list_screen.dart` | Active DMs and requests | DM entry point |
-| `app/lib/screens/dm_screen.dart` | One-to-one conversation | DM messages and files |
-| `app/android/app/src/main/kotlin/.../EduChatService.kt` | Sockets, foreground service, MethodChannel/EventChannel | Android keeps sockets alive outside Dart isolates |
+| `app/pubspec.yaml` | Flutter dependencies and metadata | Declares the mobile/desktop Flutter client package |
+| `app/lib/main.dart` | App bootstrap, setup flow, and terminal palette | Entry point with the Aether-inspired dark UI |
+| `app/lib/models/message.dart` | Message model | Shared text/file message shape for UI and storage |
+| `app/lib/services/constants.dart` | Wire constants for Dart | Keeps Flutter values aligned with `variable.md` |
+| `app/lib/services/canonical_json.dart` | Canonical JSON encoder/decoder in Dart | Matches packet signing bytes across languages |
+| `app/lib/services/identity_service.dart` | Ed25519/X25519 identity create/load/seq | Owns device identity on Flutter clients |
+| `app/lib/services/store_service.dart` | JSON-backed messages, peers, conversations, and seen IDs | Persists state on device |
+| `app/lib/services/network_service.dart` | UDP registration/DMs/files and TCP framing | Full online client transport path for Flutter |
+| `app/lib/screens/chat_screen.dart` | Terminal-like channel and DM REPL | Mirrors the desktop terminal UX on mobile/desktop |
+| `app/android/app/src/main/AndroidManifest.xml` | Android permissions and launcher entry | Enables LAN sockets and multicast on Android |
+| `app/android/app/build.gradle.kts` | Android build metadata | Removes placeholder IDs and keeps release signing explicit |
+| `app/test/canonical_json_test.dart` | Dart canonical JSON tests | Guards cross-language signature bytes |
 
-## Planned Tracker Firmware
+## Tracker Firmware (ESP32)
 
 | File | Purpose | Why it exists |
 |---|---|---|
-| `firmware/tracker/main.cpp` | Boot, Wi-Fi, receive loop, TX queue | ESP32 entry point |
-| `firmware/tracker/registry.cpp` | RAM arena and hash table | Protocol state never touches flash |
-| `firmware/tracker/protocol.cpp` | Packet parse, challenge, lookup, election | Keeps wire logic testable |
-| `firmware/tracker/crypto.cpp` | Ed25519 verify and sign | Pinned tracker identity |
+| `firmware/tracker/tracker.ino` | Boot, Wi-Fi, UDP receive loop, registry, and protocol handlers | RAM-only ESP32 tracker entry point |
+| `firmware/tracker/crypto_util.cpp` | Base64, UUIDv4, and canonical JSON helpers | Shared signature and identifier utilities |
+| `firmware/tracker/crypto_util.h` | Crypto utility declarations | Keeps helper contracts in one place |
+| `firmware/tracker/platformio.ini` | PlatformIO build flags and dependencies | Supplies Wi-Fi and tracker key provisioning at build time |
+| `firmware/tracker/README.md` | Firmware build and behaviour notes | Explains deployment and RAM-only guarantees |
 
 ## Desktop Python Implementation
 
@@ -93,17 +89,3 @@
 ## Rule
 
 When a new file is added, append a row with the path, a one-line purpose, and a one-line reason. If a file can live inside an existing file without mixing responsibilities, do that instead.
-
-## Flutter App (app/)
-
-| File | Purpose | Why it exists |
-|---|---|---|
-| `app/pubspec.yaml` | Flutter dependencies and metadata | Declares the mobile/desktop Flutter client package |
-| `app/lib/main.dart` | App bootstrap and identity/setup flow | Entry point for the Flutter client |
-| `app/lib/models/message.dart` | Chat message model | Shared message shape for UI and storage |
-| `app/lib/services/constants.dart` | Wire constants for Dart | Keeps Flutter values aligned with `variable.md` |
-| `app/lib/services/canonical_json.dart` | Canonical JSON encoder/decoder in Dart | Matches packet signing bytes across languages |
-| `app/lib/services/identity_service.dart` | Ed25519/X25519 identity create/load/seq | Owns device identity on Flutter clients |
-| `app/lib/services/store_service.dart` | JSON-backed local message store | Persists recent channel messages on device |
-| `app/lib/services/network_service.dart` | UDP registration and group-message client | Minimal LAN group-chat network path for Flutter |
-| `app/lib/screens/chat_screen.dart` | Minimal group chat screen | Terminal-like dark chat UI for VLAN/university channels |

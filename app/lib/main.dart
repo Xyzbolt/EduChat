@@ -9,6 +9,22 @@ void main() {
   runApp(const EduChatApp());
 }
 
+class T {
+  // Inspired by ~/.config/aether/theme/colors.toml
+  static const bg = Color(0xFF0C050A);
+  static const bg2 = Color(0xFF141016);
+  static const panel = Color(0xFF1A141A);
+  static const border = Color(0xFF3A2E35);
+  static const fg = Color(0xFFFAF5E8);
+  static const dim = Color(0xFF8A8488);
+  static const accent = Color(0xFFB16462);
+  static const green = Color(0xFFE4B869);
+  static const cyan = Color(0xFFF3D660);
+  static const blue = Color(0xFFB16462);
+  static const red = Color(0xFFBE835D);
+  static const magenta = Color(0xFFE98D71);
+}
+
 class EduChatApp extends StatelessWidget {
   const EduChatApp({super.key});
 
@@ -19,11 +35,14 @@ class EduChatApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         brightness: Brightness.dark,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF1F6F5C),
-          brightness: Brightness.dark,
+        scaffoldBackgroundColor: T.bg,
+        colorScheme: const ColorScheme.dark(
+          primary: T.accent,
+          surface: T.bg2,
+          onSurface: T.fg,
         ),
         useMaterial3: true,
+        fontFamily: 'monospace',
       ),
       home: const BootstrapScreen(),
     );
@@ -32,7 +51,6 @@ class EduChatApp extends StatelessWidget {
 
 class BootstrapScreen extends StatefulWidget {
   const BootstrapScreen({super.key});
-
   @override
   State<BootstrapScreen> createState() => _BootstrapScreenState();
 }
@@ -68,33 +86,23 @@ class _BootstrapScreenState extends State<BootstrapScreen> {
     final key = _trackerKeyController.text.trim();
     final addr = _trackerAddrController.text.trim();
     if (name.isEmpty || key.isEmpty) {
-      setState(() => _error = 'Display name and tracker public key are required.');
+      setState(() => _error = 'display name and tracker public key are required');
       return;
     }
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+    setState(() { _loading = true; _error = null; });
     try {
       final identity = await _identityService.create(name);
       if (!mounted) return;
       _openChat(identity, trackerKey: key, trackerAddress: addr.isEmpty ? null : addr);
     } catch (e) {
-      setState(() {
-        _loading = false;
-        _error = '$e';
-      });
+      setState(() { _loading = false; _error = '$e'; });
     }
   }
 
   void _openChat(Identity identity, {String? trackerKey, String? trackerAddress}) {
-    // For returning users, require key entry if not passed (kept simple).
     final key = trackerKey ?? _trackerKeyController.text.trim();
     if (key.isEmpty) {
-      setState(() {
-        _loading = false;
-      });
-      // Show key prompt for existing identity.
+      setState(() => _loading = false);
       _showKeyPrompt(identity);
       return;
     }
@@ -114,35 +122,45 @@ class _BootstrapScreenState extends State<BootstrapScreen> {
       context: context,
       barrierDismissible: false,
       builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF141820),
-        title: const Text('Connect to tracker'),
+        backgroundColor: T.panel,
+        title: const Text('connect to tracker', style: TextStyle(color: T.fg, fontFamily: 'monospace')),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('Signed in as ${identity.displayName}', style: const TextStyle(fontSize: 12)),
+            Text('signed in as ${identity.displayName}', style: const TextStyle(fontSize: 12, color: T.dim, fontFamily: 'monospace')),
             const SizedBox(height: 12),
-            TextField(
-              controller: _trackerKeyController,
-              decoration: const InputDecoration(labelText: 'Tracker public key (base64)'),
-            ),
+            _termField(_trackerKeyController, 'tracker public key (base64)'),
             const SizedBox(height: 8),
-            TextField(
-              controller: _trackerAddrController,
-              decoration: const InputDecoration(labelText: 'Tracker address (ip:port, optional)'),
-            ),
+            _termField(_trackerAddrController, 'tracker address ip:port (optional)'),
           ],
         ),
         actions: [
-          FilledButton(
+          TextButton(
             onPressed: () {
               final key = _trackerKeyController.text.trim();
               if (key.isEmpty) return;
               Navigator.of(context).pop();
               _openChat(identity, trackerKey: key, trackerAddress: _trackerAddrController.text.trim().isEmpty ? null : _trackerAddrController.text.trim());
             },
-            child: const Text('Continue'),
+            child: const Text('connect', style: TextStyle(color: T.green, fontFamily: 'monospace')),
           ),
         ],
+      ),
+    );
+  }
+
+  static Widget _termField(TextEditingController c, String label) {
+    return TextField(
+      controller: c,
+      style: const TextStyle(color: T.fg, fontFamily: 'monospace', fontSize: 13),
+      cursorColor: T.green,
+      decoration: InputDecoration(
+        labelText: label,
+        labelStyle: const TextStyle(color: T.dim, fontFamily: 'monospace'),
+        enabledBorder: const OutlineInputBorder(borderSide: BorderSide(color: T.border)),
+        focusedBorder: const OutlineInputBorder(borderSide: BorderSide(color: T.accent)),
+        filled: true,
+        fillColor: T.bg,
       ),
     );
   }
@@ -158,51 +176,55 @@ class _BootstrapScreenState extends State<BootstrapScreen> {
   @override
   Widget build(BuildContext context) {
     if (_loading) {
-      return const Scaffold(
-        backgroundColor: Color(0xFF0F1115),
-        body: Center(child: CircularProgressIndicator()),
-      );
+      return const Scaffold(backgroundColor: T.bg, body: Center(child: CircularProgressIndicator(color: T.accent)));
     }
     return Scaffold(
-      backgroundColor: const Color(0xFF0F1115),
+      backgroundColor: T.bg,
       body: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
+          constraints: const BoxConstraints(maxWidth: 520),
           child: Padding(
             padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text('EduChat', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700)),
-                const SizedBox(height: 6),
-                Text('Minimal LAN chat', style: TextStyle(color: Colors.white.withValues(alpha: 0.6))),
-                const SizedBox(height: 24),
-                TextField(
-                  controller: _nameController,
-                  decoration: const InputDecoration(labelText: 'Display name', border: OutlineInputBorder()),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _trackerKeyController,
-                  decoration: const InputDecoration(labelText: 'Tracker public key (base64)', border: OutlineInputBorder()),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _trackerAddrController,
-                  decoration: const InputDecoration(labelText: 'Tracker address ip:port (optional)', border: OutlineInputBorder()),
-                ),
-                if (_error != null) ...[
+            child: Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: T.bg2,
+                border: Border.all(color: T.border),
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text('educhat', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700, color: T.fg, fontFamily: 'monospace')),
+                  const SizedBox(height: 4),
+                  const Text('> minimal LAN chat', style: TextStyle(color: T.dim, fontFamily: 'monospace', fontSize: 13)),
+                  const SizedBox(height: 20),
+                  _termField(_nameController, 'display name'),
                   const SizedBox(height: 10),
-                  Text(_error!, style: const TextStyle(color: Colors.redAccent)),
+                  _termField(_trackerKeyController, 'tracker public key (base64)'),
+                  const SizedBox(height: 10),
+                  _termField(_trackerAddrController, 'tracker address ip:port (optional)'),
+                  if (_error != null) ...[
+                    const SizedBox(height: 10),
+                    Text('! $_error', style: const TextStyle(color: T.red, fontFamily: 'monospace', fontSize: 12)),
+                  ],
+                  const SizedBox(height: 16),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
+                      onPressed: _create,
+                      style: TextButton.styleFrom(
+                        backgroundColor: T.panel,
+                        side: const BorderSide(color: T.accent),
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(2)),
+                      ),
+                      child: const Text('[ create identity ]', style: TextStyle(color: T.green, fontFamily: 'monospace')),
+                    ),
+                  ),
                 ],
-                const SizedBox(height: 16),
-                FilledButton(
-                  onPressed: _create,
-                  style: FilledButton.styleFrom(backgroundColor: const Color(0xFF1F6F5C), padding: const EdgeInsets.symmetric(vertical: 14)),
-                  child: const Text('Create identity & join'),
-                ),
-              ],
+              ),
             ),
           ),
         ),

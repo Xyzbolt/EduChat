@@ -1,9 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import '../main.dart' show T;
 import '../models/message.dart';
-import '../services/constants.dart' as c;
 import '../services/identity_service.dart';
 import '../services/network_service.dart';
 import '../services/store_service.dart';
@@ -31,11 +32,17 @@ class ChatScreen extends StatefulWidget {
 class _ChatScreenState extends State<ChatScreen> {
   late final NetworkService _network;
   StreamSubscription<NetworkEvent>? _sub;
-  final _controller = TextEditingController();
+  final _input = TextEditingController();
   final _scroll = ScrollController();
+  final _focus = FocusNode();
+
   String _channel = 'vlan';
+  String? _dmPeer; // when set, we're in DM mode
   String _status = 'starting';
   List<ChatMessage> _messages = const [];
+  final List<String> _log = [];
+
+  String get _conversationId => _dmPeer == null ? _channel : 'dm:$_dmPeer';
 
   @override
   void initState() {
@@ -47,20 +54,45 @@ class _ChatScreenState extends State<ChatScreen> {
       trackerAddress: widget.trackerAddress,
       trackerPublicId: widget.trackerPublicId,
     );
+    _log.add('educhat terminal');
+    _log.add('type /help for commands');
+    _log.add('id: ${widget.identity.publicId}');
     _refreshMessages();
     _sub = _network.events.listen((event) {
       if (!mounted) return;
       if (event.type == 'status') {
-        setState(() => _status = event.detail);
+        setState(() {
+          _status = event.detail;
+          _log.add('* ${event.detail}');
+        });
       } else if (event.type == 'message') {
+        _refreshMessages();
+      } else if (event.type == 'file_received') {
+        final path = event.data?['path'];
+        setState(() => _log.add('* file received: $path'));
+        _refreshMessages();
+      } else if (event.type == 'file_offer') {
+        final name = event.data?['name'];
+        final from = event.data?['from'];
+        setState(() => _log.add('* file offer from ${_short(from?.toString() ?? '')}: $name (auto-accepting)'));
         _refreshMessages();
       }
     });
     _network.start();
   }
 
+  @override
+  void dispose() {
+    _sub?.cancel();
+    _network.stop();
+    _input.dispose();
+    _scroll.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
   void _refreshMessages() {
-    final msgs = widget.store.messages(_channel);
+    final msgs = widget.store.messages(_conversationId);
     setState(() => _messages = msgs);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scroll.hasClients) {
@@ -69,157 +101,245 @@ class _ChatScreenState extends State<ChatScreen> {
     });
   }
 
-  @override
-  void dispose() {
-    _sub?.cancel();
-    _network.stop();
-    _controller.dispose();
-    _scroll.dispose();
-    super.dispose();
+  String _short(String id) => id.length > 12 ? '${id.substring(0, 12)}…' : id;
+
+  void _appendLog(String line) {
+    setState(() => _log.add(line));
   }
 
-  Future<void> _send() async {
-    final text = _controller.text.trim();
+  Future<void> _handleSubmit(String raw) async {
+    final text = raw.trim();
     if (text.isEmpty) return;
-    _controller.clear();
+    _input.clear();
+
+    if (text.startsWith('/')) {
+      await _handleCommand(text);
+      return;
+    }
+
     try {
-      await _network.sendGroupMessage(text, _channel);
+      if (_dmPeer != null) {
+        await _network.sendDmMessage(_dmPeer!, text);
+      } else {
+        await _network.sendGroupMessage(text, _channel);
+      }
+      _refreshMessages();
     } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      _appendLog('! $e');
+    }
+    _focus.requestFocus();
+  }
+
+  Future<void> _handleCommand(String text) async {
+    final parts = text.split(RegExp(r'\s+'));
+    final cmd = parts[0].toLowerCase();
+    final arg = parts.length > 1 ? parts.sublist(1).join(' ').trim() : '';
+
+    switch (cmd) {
+      case '/help':
+        _appendLog('commands: /c vlan|university  /dm <public_id>  /dmoff  /file <path>  /id  /status  /peers  /clear  /help');
+        break;
+      case '/c':
+        if (arg == 'vlan' || arg == 'university') {
+          setState(() {
+            _channel = arg;
+            _dmPeer = null;
+          });
+          _appendLog('* channel: $_channel');
+          _refreshMessages();
+        } else {
+          _appendLog('! usage: /c vlan|university');
+        }
+        break;
+      case '/dm':
+        if (arg.isEmpty) {
+          _appendLog('! usage: /dm <public_id>');
+        } else {
+          setState(() => _dmPeer = arg);
+          _appendLog('* dm mode: ${_short(arg)} (messages will auto-request if needed)');
+          _refreshMessages();
+        }
+        break;
+      case '/dmoff':
+        setState(() => _dmPeer = null);
+        _appendLog('* back to channel: $_channel');
+        _refreshMessages();
+        break;
+      case '/file':
+        if (arg.isEmpty) {
+          _appendLog('! usage: /file <path>');
+        } else if (_dmPeer == null) {
+          _appendLog('! enter dm mode first: /dm <public_id>');
+        } else {
+          try {
+            await _network.sendFileOffer(_dmPeer!, arg);
+            _appendLog('* file offer sent: $arg');
+            _refreshMessages();
+          } catch (e) {
+            _appendLog('! $e');
+          }
+        }
+        break;
+      case '/id':
+        _appendLog('id: ${widget.identity.publicId}');
+        await Clipboard.setData(ClipboardData(text: widget.identity.publicId));
+        _appendLog('* copied public id to clipboard');
+        break;
+      case '/status':
+        _appendLog('* $_status');
+        _appendLog('* addr=${_network.subnet}/${_network.prefix} broadcast=${_network.broadcast} role=${_network.role}');
+        break;
+      case '/peers':
+        final peers = widget.store.conversations().where((c) => c.kind == 'dm').toList();
+        if (peers.isEmpty) {
+          _appendLog('* no dm conversations');
+        } else {
+          for (final p in peers) {
+            _appendLog('* dm ${_short(p.peerId)} state=${p.state}');
+          }
+        }
+        break;
+      case '/clear':
+        setState(() => _log.clear());
+        break;
+      default:
+        _appendLog('! unknown command: $cmd (try /help)');
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final title = _dmPeer == null ? '#$_channel' : 'dm:${_short(_dmPeer!)}';
     return Scaffold(
-      backgroundColor: const Color(0xFF0F1115),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF141820),
-        elevation: 0,
-        titleSpacing: 16,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+      backgroundColor: T.bg,
+      body: SafeArea(
+        child: Column(
           children: [
-            const Text('EduChat', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-            Text(_status, style: TextStyle(fontSize: 11, color: Colors.white.withValues(alpha: 0.6))),
-          ],
-        ),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: DropdownButtonHideUnderline(
-              child: DropdownButton<String>(
-                value: _channel,
-                dropdownColor: const Color(0xFF1A1F2A),
-                style: const TextStyle(color: Colors.white),
-                items: c.channels
-                    .map((ch) => DropdownMenuItem(value: ch, child: Text(ch)))
-                    .toList(),
-                onChanged: (value) {
-                  if (value == null) return;
-                  setState(() => _channel = value);
-                  _refreshMessages();
-                },
+            // Header
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: const BoxDecoration(
+                color: T.bg2,
+                border: Border(bottom: BorderSide(color: T.border)),
               ),
-            ),
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          Expanded(
-            child: _messages.isEmpty
-                ? Center(
-                    child: Text(
-                      'No messages in $_channel yet.',
-                      style: TextStyle(color: Colors.white.withValues(alpha: 0.35)),
-                    ),
-                  )
-                : ListView.builder(
-                    controller: _scroll,
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                    itemCount: _messages.length,
-                    itemBuilder: (context, index) {
-                      final m = _messages[index];
-                      final mine = m.isOutgoing;
-                      return Align(
-                        alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-                        child: Container(
-                          margin: const EdgeInsets.symmetric(vertical: 4),
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                          constraints: const BoxConstraints(maxWidth: 520),
-                          decoration: BoxDecoration(
-                            color: mine ? const Color(0xFF1F6F5C) : const Color(0xFF1A1F2A),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              if (!mine)
-                                Text(
-                                  m.senderName,
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                    color: Color(0xFF7DD3C7),
-                                  ),
-                                ),
-                              if (!mine) const SizedBox(height: 2),
-                              Text(m.content, style: const TextStyle(color: Colors.white, fontSize: 14)),
-                              const SizedBox(height: 2),
-                              Text(
-                                _time(m.timestampMs),
-                                style: TextStyle(fontSize: 10, color: Colors.white.withValues(alpha: 0.45)),
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-          ),
-          Container(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-            color: const Color(0xFF141820),
-            child: SafeArea(
-              top: false,
               child: Row(
                 children: [
+                  const Text('educhat', style: TextStyle(color: T.green, fontWeight: FontWeight.w700, fontFamily: 'monospace')),
+                  const SizedBox(width: 12),
+                  Text(title, style: const TextStyle(color: T.cyan, fontFamily: 'monospace')),
+                  const Spacer(),
+                  Text(_status, style: const TextStyle(color: T.dim, fontSize: 11, fontFamily: 'monospace')),
+                ],
+              ),
+            ),
+
+            // Main terminal area
+            Expanded(
+              child: Container(
+                color: T.bg,
+                child: ListView(
+                  controller: _scroll,
+                  padding: const EdgeInsets.all(12),
+                  children: [
+                    // status/log lines
+                    for (final line in _log.take(_log.length > 120 ? 120 : _log.length))
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 2),
+                        child: Text(
+                          line,
+                          style: TextStyle(
+                            color: line.startsWith('!') ? T.red : (line.startsWith('*') ? T.dim : T.fg),
+                            fontFamily: 'monospace',
+                            fontSize: 12,
+                            height: 1.35,
+                          ),
+                        ),
+                      ),
+                    const SizedBox(height: 8),
+                    const Divider(color: T.border, height: 1),
+                    const SizedBox(height: 8),
+                    if (_messages.isEmpty)
+                      const Text('no messages yet.', style: TextStyle(color: T.dim, fontFamily: 'monospace', fontSize: 12))
+                    else
+                      for (final m in _messages) _messageLine(m),
+                  ],
+                ),
+              ),
+            ),
+
+            // Prompt / input
+            Container(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+              decoration: const BoxDecoration(
+                color: T.bg2,
+                border: Border(top: BorderSide(color: T.border)),
+              ),
+              child: Row(
+                children: [
+                  Text(
+                    _dmPeer == null ? '[$_channel]> ' : '[dm]> ',
+                    style: const TextStyle(color: T.green, fontFamily: 'monospace', fontSize: 13),
+                  ),
                   Expanded(
                     child: TextField(
-                      controller: _controller,
-                      style: const TextStyle(color: Colors.white),
-                      decoration: InputDecoration(
-                        hintText: 'Message $_channel...',
-                        hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.3)),
-                        filled: true,
-                        fillColor: const Color(0xFF1A1F2A),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          borderSide: BorderSide.none,
-                        ),
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      controller: _input,
+                      focusNode: _focus,
+                      autofocus: true,
+                      style: const TextStyle(color: T.fg, fontFamily: 'monospace', fontSize: 13),
+                      cursorColor: T.green,
+                      decoration: const InputDecoration(
+                        isDense: true,
+                        border: InputBorder.none,
+                        hintText: 'type a message or /help',
+                        hintStyle: TextStyle(color: T.dim, fontFamily: 'monospace', fontSize: 13),
                       ),
-                      onSubmitted: (_) => _send(),
+                      onSubmitted: _handleSubmit,
                     ),
                   ),
                   const SizedBox(width: 8),
-                  IconButton.filled(
-                    onPressed: _send,
-                    style: IconButton.styleFrom(backgroundColor: const Color(0xFF1F6F5C)),
-                    icon: const Icon(Icons.arrow_upward, color: Colors.white),
+                  TextButton(
+                    onPressed: () => _handleSubmit(_input.text),
+                    style: TextButton.styleFrom(
+                      foregroundColor: T.green,
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    child: const Text('[send]', style: TextStyle(fontFamily: 'monospace')),
                   ),
                 ],
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
-  String _time(int ms) {
+  Widget _messageLine(ChatMessage m) {
+    final ts = _fmtTime(m.timestampMs);
+    final mine = m.isOutgoing;
+    final name = mine ? 'you' : m.senderName;
+    final nameColor = mine ? T.green : T.cyan;
+    final state = mine && m.state != 'sent' ? ' [${m.state}]' : '';
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: SelectableText.rich(
+        TextSpan(children: [
+          TextSpan(text: '$ts ', style: const TextStyle(color: T.dim, fontFamily: 'monospace', fontSize: 12)),
+          const TextSpan(text: '<', style: TextStyle(color: T.dim, fontFamily: 'monospace', fontSize: 12)),
+          TextSpan(text: name, style: TextStyle(color: nameColor, fontFamily: 'monospace', fontSize: 12, fontWeight: FontWeight.w600)),
+          const TextSpan(text: '> ', style: TextStyle(color: T.dim, fontFamily: 'monospace', fontSize: 12)),
+          TextSpan(text: m.content, style: const TextStyle(color: T.fg, fontFamily: 'monospace', fontSize: 12, height: 1.35)),
+          if (state.isNotEmpty)
+            TextSpan(text: state, style: const TextStyle(color: T.dim, fontFamily: 'monospace', fontSize: 11)),
+        ]),
+      ),
+    );
+  }
+
+  String _fmtTime(int ms) {
     final dt = DateTime.fromMillisecondsSinceEpoch(ms);
     final h = dt.hour.toString().padLeft(2, '0');
     final m = dt.minute.toString().padLeft(2, '0');

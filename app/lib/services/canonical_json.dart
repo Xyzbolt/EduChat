@@ -90,16 +90,6 @@ class CanonicalJson {
           out.write(r'\"');
         case 0x5c: // \
           out.write(r'\\');
-        case 0x08:
-          out.write(r'\b');
-        case 0x09:
-          out.write(r'\t');
-        case 0x0a:
-          out.write(r'\n');
-        case 0x0c:
-          out.write(r'\f');
-        case 0x0d:
-          out.write(r'\r');
         default:
           if (rune < 0x20) {
             out.write('\\u${rune.toRadixString(16).padLeft(4, '0')}');

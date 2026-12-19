@@ -48,7 +48,7 @@ class NetworkService {
   final Xchacha20 _xchacha = Xchacha20.poly1305Aead();
   bool _running = false;
   String? _registrationNonce;
-  final Map<String, Completer<Map<String, Object?>>> _pending = {};
+  final Map<String, StreamController<Map<String, Object?>>> _pending = {};
   final Map<String, Map<String, Object?>> _fileOffers = {}; // file_id -> offer
   final Map<String, ({int highest, BigInt bitmap})> _replay = {};
 
@@ -170,8 +170,8 @@ class NetworkService {
     // a registration can consume a challenge and then wait for its response.
     final nonce = packet['request_nonce'];
     if (nonce is String) {
-      final waiter = _pending[nonce];
-      if (waiter != null && !waiter.isCompleted) waiter.complete(packet);
+      final controller = _pending[nonce];
+      if (controller != null && !controller.isClosed) controller.add(packet);
     }
 
     switch (type) {
@@ -219,6 +219,23 @@ class NetworkService {
       default:
         return;
     }
+  }
+
+  void _openWaiter(String nonce) {
+    final existing = _pending.remove(nonce);
+    existing?.close();
+    _pending[nonce] = StreamController<Map<String, Object?>>();
+  }
+
+  Future<Map<String, Object?>> _nextResponse(String nonce, Duration timeout) {
+    final controller = _pending[nonce];
+    if (controller == null) throw StateError('no waiter for $nonce');
+    return controller.stream.first.timeout(timeout);
+  }
+
+  void _closeWaiter(String nonce) {
+    final controller = _pending.remove(nonce);
+    controller?.close();
   }
 
   bool _acceptSeq(Map<String, Object?> packet) {
@@ -294,8 +311,7 @@ class NetworkService {
     final endpoint = InternetAddress(host);
     final nonce = _uuid.v4();
     _registrationNonce = nonce;
-    final waiter = Completer<Map<String, Object?>>();
-    _pending[nonce] = waiter;
+    _openWaiter(nonce);
     try {
       final request = await _buildBase(
         type: 'connection-request',
@@ -303,7 +319,7 @@ class NetworkService {
         withSeq: true,
       );
       _send(request, endpoint, tport);
-      final challenge = await waiter.future.timeout(const Duration(seconds: 4));
+      final challenge = await _nextResponse(nonce, const Duration(seconds: 4));
       if (challenge['message_type'] != 'connection-challenge' ||
           challenge['request_nonce'] != nonce) {
         throw const FormatException('invalid challenge');
@@ -332,11 +348,11 @@ class NetworkService {
 
       Map<String, Object?> response;
       try {
-        response = await waiter.future.timeout(const Duration(seconds: 2));
+        response = await _nextResponse(nonce, const Duration(seconds: 2));
       } catch (_) {
         // One identical retry is safe because the tracker caches confirm responses.
         _send(confirm, endpoint, tport);
-        response = await waiter.future.timeout(const Duration(seconds: 2));
+        response = await _nextResponse(nonce, const Duration(seconds: 2));
       }
       if (response['request_nonce'] != nonce) {
         throw const FormatException('invalid registration response');
@@ -355,7 +371,7 @@ class NetworkService {
     } catch (e) {
       _events.add(NetworkEvent.status('registration failed: $e'));
     } finally {
-      _pending.remove(nonce);
+      _closeWaiter(nonce);
       if (_registrationNonce == nonce) _registrationNonce = null;
     }
   }
@@ -461,18 +477,18 @@ class NetworkService {
       extra: {'target_id': peerId, 'request_nonce': nonce},
       withSeq: true,
     );
-    final completer = Completer<Map<String, Object?>>();
-    _pending[nonce] = completer;
+    _openWaiter(nonce);
     _send(packet, InternetAddress(host), p);
     try {
-      final resp = await completer.future.timeout(const Duration(milliseconds: c.presenceTimeoutMs));
+      final resp = await _nextResponse(nonce, const Duration(milliseconds: c.presenceTimeoutMs));
       if (!await _verifySignature(resp)) return false;
       return resp['public_id'] == peerId &&
           resp['target_id'] == peerId &&
           resp['request_nonce'] == nonce;
     } catch (_) {
-      _pending.remove(nonce);
       return false;
+    } finally {
+      _closeWaiter(nonce);
     }
   }
 
@@ -500,11 +516,10 @@ class NetworkService {
       extra: {'target_id': peerId, 'request_nonce': nonce},
       withSeq: true,
     );
-    final completer = Completer<Map<String, Object?>>();
-    _pending[nonce] = completer;
+    _openWaiter(nonce);
     _send(req, InternetAddress(host), tport);
     try {
-      final resp = await completer.future.timeout(const Duration(seconds: 3));
+      final resp = await _nextResponse(nonce, const Duration(seconds: 3));
       if (resp['message_type'] == 'lookup-response' && resp['found'] == true) {
         final encKey = resp['encryption_key'];
         final address = resp['address'];
@@ -520,7 +535,9 @@ class NetworkService {
         }
       }
     } catch (_) {
-      _pending.remove(nonce);
+      return null;
+    } finally {
+      _closeWaiter(nonce);
     }
     return null;
   }

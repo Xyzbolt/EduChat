@@ -16,7 +16,7 @@ from rich.theme import Theme
 from ..client import EduChatClient, EduChatError
 from ..identity import Identity, IdentityStore
 from ..paths import tracker_public_key_path
-from ..storage import Store
+from ..storage import Store, dm_conversation_id
 
 
 @dataclass
@@ -41,13 +41,19 @@ class TerminalUI:
         self.client: Optional[EduChatClient] = None
         self._running = False
         self.channel = "vlan"
+        self.dm_peer: Optional[str] = None
         self._seen_ids: set[str] = set()
 
-    def _print(self, text: str = "", style: str = "") -> None:
-        if style:
-            self.console.print(text, style=style)
-        else:
-            self.console.print(text)
+    def _active_conversation(self) -> str:
+        if self.dm_peer:
+            return dm_conversation_id(self.dm_peer)
+        return self.channel
+
+    def _prompt_label(self) -> str:
+        if self.dm_peer:
+            short = self.dm_peer[:12] + "…"
+            return f"[dm:{short}]> "
+        return f"[{self.channel}]> "
 
     def _print_message(self, message: dict[str, Any], outgoing: bool) -> None:
         msg_id = message.get("id")
@@ -114,7 +120,7 @@ class TerminalUI:
         self.console.print(f"[{style}]●[/{style}] {detail}{suffix}")
 
     def _on_message(self, message: dict[str, Any]) -> None:
-        if message.get("channel") == self.channel:
+        if message.get("conversationId") == self._active_conversation():
             self._print_message(message, bool(message.get("isOutgoing")))
 
     def _on_registered(self, info: dict[str, Any]) -> None:
@@ -123,20 +129,23 @@ class TerminalUI:
         prefix = info.get("prefix", "?")
         self.console.print(f"[green]●[/green] Registered as {role} on {subnet}/{prefix}")
 
-    def _load_channel_history(self) -> None:
+    def _load_history(self) -> None:
         self._seen_ids.clear()
-        for message in self.store.messages(self.channel):
+        for message in self.store.messages(self._active_conversation()):
             self._print_message(message, bool(message.get("isOutgoing")))
 
     def _show_help(self) -> None:
         self.console.print(Panel(
             "[bold]Commands[/bold]\n"
-            "  /c vlan|u      switch channel\n"
-            "  /refresh       re-discover network / resync\n"
-            "  /id            show your public ID\n"
-            "  /history       reload channel history\n"
-            "  /help          show this help\n"
-            "  /quit          exit",
+            "  /c vlan|u          switch group channel\n"
+            "  /dm <public_id>    open DM with peer (online only)\n"
+            "  /dmoff             leave DM mode\n"
+            "  /file <path>       send file in active DM (online only)\n"
+            "  /refresh           re-discover network / resync\n"
+            "  /id                show your public ID\n"
+            "  /history           reload current conversation\n"
+            "  /help              show this help\n"
+            "  /quit              exit",
             border_style="blue",
         ))
 
@@ -168,7 +177,7 @@ class TerminalUI:
         self.console.print(Panel(
             f"[bold]EduChat[/bold]  minimal terminal client\n"
             f"data: {self.config.data_directory}\n"
-            f"channel: {self.channel}  (use /c u for university)",
+            f"channel: {self.channel}  (use /c u for university, /dm <id> for DM)",
             border_style="blue",
         ))
 
@@ -179,13 +188,13 @@ class TerminalUI:
             self.console.print(f"[error]{exc}[/error]")
             return 1
 
-        self._load_channel_history()
+        self._load_history()
         self.console.print("[dim]Type a message, or /help. Ctrl+C to quit.[/dim]")
 
         try:
             while self._running:
                 try:
-                    line = await self._async_input(f"[{self.channel}]> ")
+                    line = await self._async_input(self._prompt_label())
                 except (EOFError, KeyboardInterrupt):
                     break
                 await self._handle_command(line.strip())
@@ -205,23 +214,54 @@ class TerminalUI:
         if not self.client:
             return
         try:
-            self.client.send_group_message(line, self.channel)
+            if self.dm_peer:
+                self.client.send_dm_message(self.dm_peer, line)
+            else:
+                self.client.send_group_message(line, self.channel)
         except EduChatError as exc:
             self.console.print(f"[error]send failed: {exc}[/error]")
 
     async def _handle_slash(self, line: str) -> None:
-        parts = line.split()
+        parts = line.split(maxsplit=1)
         cmd = parts[0].lower()
+        arg = parts[1].strip() if len(parts) > 1 else ""
         if cmd in ("/quit", "/q", "/exit"):
             self._running = False
             return
         if cmd in ("/channel", "/c", "/ch"):
-            if len(parts) < 2 or parts[1] not in ("vlan", "university", "v", "u"):
+            if arg not in ("vlan", "university", "v", "u"):
                 self.console.print("[warn]usage: /c vlan|u[/warn]")
                 return
-            self.channel = "vlan" if parts[1] in ("v", "vlan") else "university"
+            self.channel = "vlan" if arg in ("v", "vlan") else "university"
+            self.dm_peer = None
             self.console.print(f"[info]channel: {self.channel}[/info]")
-            self._load_channel_history()
+            self._load_history()
+            return
+        if cmd == "/dm":
+            if not arg:
+                self.console.print("[warn]usage: /dm <peer_public_id>[/warn]")
+                return
+            self.dm_peer = arg
+            self.console.print(f"[info]dm mode: {self.dm_peer[:12]}… (online only)[/info]")
+            self._load_history()
+            return
+        if cmd == "/dmoff":
+            self.dm_peer = None
+            self.console.print(f"[info]back to channel: {self.channel}[/info]")
+            self._load_history()
+            return
+        if cmd == "/file":
+            if not self.dm_peer or not self.client:
+                self.console.print("[warn]open a DM first: /dm <peer_public_id>[/warn]")
+                return
+            if not arg:
+                self.console.print("[warn]usage: /file <path>[/warn]")
+                return
+            try:
+                offer = self.client.send_file_offer(self.dm_peer, arg)
+                self.console.print(f"[info]file offer sent: {offer['name']} ({offer['size']} bytes)[/info]")
+            except Exception as exc:
+                self.console.print(f"[error]file failed: {exc}[/error]")
             return
         if cmd in ("/help", "/h", "/?"):
             self._show_help()
@@ -236,7 +276,7 @@ class TerminalUI:
                 self.console.print(f"[info]public_id:[/info] {self.client.public_id}")
             return
         if cmd == "/history":
-            self._load_channel_history()
+            self._load_history()
             return
         self.console.print(f"[warn]unknown command: {cmd} (try /help)[/warn]")
 

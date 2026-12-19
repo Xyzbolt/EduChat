@@ -299,8 +299,8 @@ class TrackerState:
             subnet_text = require_str(packet.get("subnet"), "subnet", allow_empty=False)
             prefix = require_int(packet.get("prefix"), "prefix", 8, 30)
             listen_port = require_int(packet.get("listen_port"), "listen_port", 1, 65535)
-            if source[1] != UDP_CHAT_PORT or listen_port != source[1]:
-                raise TrackerError("tracker traffic must originate from UDP 5001")
+            if listen_port != source[1]:
+                raise TrackerError("listen_port must match the source port")
             network = validate_subnet_claim(source[0], subnet_text, prefix)
             subnet = str(network.network_address)
 

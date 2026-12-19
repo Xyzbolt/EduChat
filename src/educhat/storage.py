@@ -18,6 +18,11 @@ from .paths import state_path
 from .replay import SeenWindow
 
 
+def dm_conversation_id(peer_id: str) -> str:
+    return f"dm:{peer_id}"
+
+
+
 class Store:
     def __init__(self, path: str | Path | None = None, seen_capacity: int = SEEN_WINDOW) -> None:
         self.path = Path(path) if path is not None else state_path()
@@ -165,6 +170,14 @@ class Store:
                         self.save()
                         return True
             return False
+
+    def conversation_for_peer(self, peer_id: str) -> dict[str, Any] | None:
+        return self.conversation(dm_conversation_id(peer_id))
+
+    def upsert_dm_conversation(self, peer_id: str, **fields: Any) -> dict[str, Any]:
+        defaults = {"kind": "dm", "peerId": peer_id}
+        defaults.update(fields)
+        return self.upsert_conversation(dm_conversation_id(peer_id), **defaults)
 
     def message_by_id(self, message_id: str) -> dict[str, Any] | None:
         with self.lock:

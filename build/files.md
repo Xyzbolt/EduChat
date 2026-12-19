@@ -93,3 +93,17 @@
 ## Rule
 
 When a new file is added, append a row with the path, a one-line purpose, and a one-line reason. If a file can live inside an existing file without mixing responsibilities, do that instead.
+
+## Flutter App (app/)
+
+| File | Purpose | Why it exists |
+|---|---|---|
+| `app/pubspec.yaml` | Flutter dependencies and metadata | Declares the mobile/desktop Flutter client package |
+| `app/lib/main.dart` | App bootstrap and identity/setup flow | Entry point for the Flutter client |
+| `app/lib/models/message.dart` | Chat message model | Shared message shape for UI and storage |
+| `app/lib/services/constants.dart` | Wire constants for Dart | Keeps Flutter values aligned with `variable.md` |
+| `app/lib/services/canonical_json.dart` | Canonical JSON encoder/decoder in Dart | Matches packet signing bytes across languages |
+| `app/lib/services/identity_service.dart` | Ed25519/X25519 identity create/load/seq | Owns device identity on Flutter clients |
+| `app/lib/services/store_service.dart` | JSON-backed local message store | Persists recent channel messages on device |
+| `app/lib/services/network_service.dart` | UDP registration and group-message client | Minimal LAN group-chat network path for Flutter |
+| `app/lib/screens/chat_screen.dart` | Minimal group chat screen | Terminal-like dark chat UI for VLAN/university channels |

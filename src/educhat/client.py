@@ -13,6 +13,7 @@ import random
 import threading
 import time
 import uuid
+from pathlib import Path
 from collections.abc import Callable
 from typing import Any
 
@@ -25,15 +26,27 @@ from .canonical import (
 )
 from .constants import (
     DISCOVERY_WINDOW_MS,
+    DM_ACK_TIMEOUT_MS,
+    DM_PACKET_MAX,
+    DM_REQUEST_RETRY_MS,
+    DM_REQUEST_TIMEOUT_MS,
+    DM_REQUEST_TTL_MS,
+    DM_TEXT_MAX,
+    FILE_MAX_BYTES,
+    FILE_OFFER_SKEW_MS,
+    FILE_OFFER_TTL_MS,
     GROUP_MESSAGE_MAX,
     GROUP_TEXT_MAX,
     HISTORY_LIMIT,
     MAX_UDP_DATAGRAM,
+    PRESENCE_TIMEOUT_MS,
     RELAY_ACK_TIMEOUT_MS,
     RELAY_RETRY_MS,
     SUPERNODE_CHECK_INTERVAL_MS,
     SUPERNODE_CHECK_TIMEOUT_MS,
+    TCP_HEADER_MAX,
     TCP_HISTORY_HEADER_MAX,
+    TCP_IDLE_TIMEOUT_MS,
     TRACKER_BACKOFF_MAX_MS,
     TRACKER_BACKOFF_START_MS,
     TRACKER_RESET_JITTER_MS,
@@ -51,6 +64,7 @@ from .envelope import (
     verify_tracker_packet,
 )
 from .identity import Identity, IdentityStore
+from . import crypto
 from .network import (
     Address,
     NetworkInfo,
@@ -65,7 +79,7 @@ from .network import (
     tcp_request,
 )
 from .replay import ReplayTracker
-from .storage import Store
+from .storage import Store, dm_conversation_id
 
 StatusCallback = Callable[[str, str], None]
 MessageCallback = Callable[[dict[str, Any]], None]
@@ -146,6 +160,10 @@ class EduChatClient:
             highest_provider=store.replay_highest,
             highest_recorder=store.set_replay_highest,
         )
+        self._dm_pending: dict[str, dict[str, Any]] = {}
+        self._dm_lock = threading.Lock()
+        self._file_offers: dict[str, dict[str, Any]] = {}
+        self._file_lock = threading.Lock()
         self._load_cached_state()
 
     # ------------------------------------------------------------------
@@ -500,6 +518,24 @@ class EduChatClient:
             self._handle_broadcast_request(packet, source)
         elif message_type == "relay-ack":
             self._handle_relay_ack(packet, source)
+        elif message_type == "presence-request":
+            self._handle_presence_request(packet, source)
+        elif message_type == "presence-response":
+            self._handle_presence_response(packet, source)
+        elif message_type == "dm-request":
+            self._handle_dm_request(packet, source)
+        elif message_type == "dm-response":
+            self._handle_dm_response(packet, source)
+        elif message_type == "dm-message":
+            self._handle_dm_message(packet, source)
+        elif message_type == "dm-ack":
+            self._handle_dm_ack(packet, source)
+        elif message_type == "file-offer":
+            self._handle_file_offer(packet, source)
+        elif message_type == "file-accept":
+            self._handle_file_accept(packet, source)
+        elif message_type == "file-decline":
+            self._handle_file_decline(packet, source)
 
     def _reply_tracker_hint(self, source: Address) -> None:
         if self.tracker_address is None or self._udp is None:
@@ -1101,14 +1137,23 @@ class EduChatClient:
                 self._emit_message(message)
 
     def _handle_tcp(self, connection: Any, source: Address) -> None:
-        if not self.is_supernode() or self.network is None:
+        if self.network is None or not self.network.contains(source[0]):
             return
-        if not self.network.contains(source[0]):
+        try:
+            header = recv_frame_header(connection, max_header=max(TCP_HEADER_MAX, TCP_HISTORY_HEADER_MAX))
+        except Exception:
             return
-        header = recv_frame_header(connection)
-        if header.get("message_type") != "history-request":
+        if not verify_device_packet(header):
             return
-        validate_device_packet(header)
+        message_type = header.get("message_type")
+        if message_type == "history-request":
+            self._handle_history_request(connection, header)
+        elif message_type == "file-transfer":
+            self._handle_file_transfer(connection, header)
+
+    def _handle_history_request(self, connection: Any, header: dict[str, Any]) -> None:
+        if not self.is_supernode():
+            return
         if header.get("subnet") != self.subnet:
             return
         channels = header.get("channels")
@@ -1121,14 +1166,8 @@ class EduChatClient:
             return
         collected: list[dict[str, Any]] = []
         for channel in channels:
-            collected.extend(
-                self.store.recent_channel_messages(channel, after, limit)
-            )
-        packets = [
-            message["packet"]
-            for message in collected
-            if isinstance(message.get("packet"), dict)
-        ]
+            collected.extend(self.store.recent_channel_messages(channel, after, limit))
+        packets = [message["packet"] for message in collected if isinstance(message.get("packet"), dict)]
         response = build_device_packet(
             signing_key=self.identity.signing_private,
             public_id=self.public_id,
@@ -1137,6 +1176,64 @@ class EduChatClient:
             fields={"messages": packets},
         )
         send_frame(connection, response, max_header=TCP_HISTORY_HEADER_MAX)
+
+    def _handle_file_transfer(self, connection: Any, header: dict[str, Any]) -> None:
+        import hashlib
+        target_id = header.get("target_id")
+        if target_id != self.public_id:
+            return
+        file_id = header.get("file_id")
+        if not isinstance(file_id, str):
+            return
+        with self._file_lock:
+            offer = self._file_offers.get(file_id)
+        if not offer or offer.get("direction") != "in" or offer.get("state") != "accepted":
+            return
+        if header.get("public_id") != offer.get("peer_id"):
+            return
+        if header.get("sha256") != offer.get("sha256") or header.get("size") != offer.get("size"):
+            return
+        payload_size = require_int(header.get("payload_size"), "payload_size", 0, FILE_MAX_BYTES)
+        if payload_size != offer.get("size"):
+            return
+        # read payload
+        remaining = payload_size
+        chunks: list[bytes] = []
+        connection.settimeout(TCP_IDLE_TIMEOUT_MS / 1000)
+        while remaining > 0:
+            chunk = connection.recv(min(65536, remaining))
+            if not chunk:
+                return
+            chunks.append(chunk)
+            remaining -= len(chunk)
+        data = b"".join(chunks)
+        digest = hashlib.sha256(data).hexdigest()
+        if digest != offer.get("sha256"):
+            return
+        # save to downloads dir
+        from .paths import data_dir
+        downloads = data_dir() / "downloads"
+        downloads.mkdir(parents=True, exist_ok=True)
+        safe_name = Path(str(offer.get("name", "file"))).name or "file"
+        dest = downloads / f"{file_id}_{safe_name}"
+        dest.write_bytes(data)
+        with self._file_lock:
+            offer["state"] = "received"
+            offer["saved_path"] = str(dest)
+        msg = {
+            "id": f"file:{file_id}",
+            "conversationId": dm_conversation_id(str(offer.get("peer_id"))),
+            "senderId": str(offer.get("peer_id")),
+            "senderName": str(self.store.get_peer(str(offer.get("peer_id"))).get("displayName") if self.store.get_peer(str(offer.get("peer_id"))) else offer.get("peer_id"))[:32],
+            "content": f"[file] {safe_name} ({len(data)} bytes) -> {dest}",
+            "timestampMs": int(time.time() * 1000),
+            "senderSeq": 0,
+            "direction": "in",
+            "state": "received",
+            "isOutgoing": False,
+        }
+        self.store.add_message(msg)
+        self._emit_message(msg)
 
     # ------------------------------------------------------------------
     # Small helpers
@@ -1169,3 +1266,626 @@ class EduChatClient:
             "tracker_boot_id": self.tracker_boot_id,
             "tracker_address": format_address(self.tracker_address) if self.tracker_address else None,
         }
+
+    # ------------------------------------------------------------------
+    # DM support (online-only)
+    # ------------------------------------------------------------------
+    def _dm_aad(self, message_id: str, sender_id: str, target_id: str, timestamp_ms: int) -> bytes:
+        return crypto.dm_aad(message_id, sender_id, target_id, timestamp_ms)
+
+    def _encrypt_for_peer(self, peer: dict[str, Any], *, message_id: str, target_id: str, timestamp_ms: int, text: str) -> tuple[str, str]:
+        key_b64 = peer.get("encryptionKey")
+        if not isinstance(key_b64, str):
+            raise EduChatError("peer encryption key is unknown")
+        peer_key = crypto.b64decode(key_b64)
+        shared = crypto.derive_dm_key(self.identity.encryption_private, peer_key, self.public_id, target_id)
+        nonce = crypto.random_nonce()
+        aad = self._dm_aad(message_id, self.public_id, target_id, timestamp_ms)
+        ciphertext = crypto.XChaCha20Poly1305.encrypt(shared, nonce, text.encode("utf-8"), aad)
+        return crypto.b64encode(nonce), crypto.b64encode(ciphertext)
+
+    def _decrypt_from_peer(self, packet: dict[str, Any]) -> str:
+        sender_id = require_str(packet.get("public_id"), "public_id")
+        target_id = require_str(packet.get("target_id"), "target_id")
+        message_id = require_str(packet.get("message_id"), "message_id")
+        timestamp_ms = require_int(packet.get("timestamp_ms"), "timestamp_ms", 1)
+        nonce = crypto.b64decode(require_str(packet.get("nonce"), "nonce"))
+        ciphertext = crypto.b64decode(require_str(packet.get("ciphertext"), "ciphertext"))
+        sender_key_b64 = require_str(packet.get("encryption_key"), "encryption_key")
+        sender_key = crypto.b64decode(sender_key_b64)
+        shared = crypto.derive_dm_key(self.identity.encryption_private, sender_key, self.public_id, sender_id)
+        aad = self._dm_aad(message_id, sender_id, target_id, timestamp_ms)
+        plaintext = crypto.XChaCha20Poly1305.decrypt(shared, nonce, ciphertext, aad)
+        text = plaintext.decode("utf-8")
+        if len(text.encode("utf-8")) > DM_TEXT_MAX:
+            raise EduChatError("DM text is too large")
+        return text
+
+    def _remember_peer(self, public_id: str, **fields: Any) -> dict[str, Any]:
+        return self.store.upsert_peer(public_id, **fields)
+
+    def lookup_peer(self, public_id: str, timeout: float = 2.0) -> dict[str, Any] | None:
+        if self._udp is None or self.tracker_address is None:
+            cached = self.store.get_peer(public_id)
+            return cached
+        nonce = str(uuid.uuid4())
+        q = self._new_response_queue(nonce)
+        try:
+            packet = build_device_packet(
+                signing_key=self.identity.signing_private,
+                public_id=self.public_id,
+                message_type="lookup-request",
+                seq=self._next_seq(),
+                request_nonce=nonce,
+                fields={"target_id": public_id},
+            )
+            self._udp.send(packet, self.tracker_address)
+            response = self._wait_for_type(q, ("lookup-response",), timeout)
+        finally:
+            self._drop_response_queue(nonce)
+        if response is None:
+            return self.store.get_peer(public_id)
+        found = response.get("found") is True
+        if not found:
+            return self.store.get_peer(public_id)
+        address = response.get("address")
+        enc = response.get("encryption_key")
+        if not isinstance(address, str) or not isinstance(enc, str):
+            return self.store.get_peer(public_id)
+        peer = self._remember_peer(
+            public_id,
+            encryptionKey=enc,
+            lastAddress=address,
+            lastSeen=int(time.time() * 1000),
+            lastContactAgeMs=response.get("last_contact_age_ms"),
+        )
+        return peer
+
+    def _send_presence(self, peer_id: str, address: Address) -> bool:
+        if self._udp is None:
+            return False
+        nonce = str(uuid.uuid4())
+        q = self._new_response_queue(nonce)
+        try:
+            packet = build_device_packet(
+                signing_key=self.identity.signing_private,
+                public_id=self.public_id,
+                message_type="presence-request",
+                seq=self._next_seq(),
+                request_nonce=nonce,
+                fields={"target_id": peer_id},
+            )
+            self._udp.send(packet, address)
+            response = self._wait_for_type(q, ("presence-response",), PRESENCE_TIMEOUT_MS / 1000)
+            if response is None:
+                return False
+            if response.get("public_id") != peer_id or response.get("target_id") != peer_id:
+                return False
+            return True
+        finally:
+            self._drop_response_queue(nonce)
+
+    def _handle_presence_request(self, packet: dict[str, Any], source: Address) -> None:
+        if self._udp is None:
+            return
+        target_id = packet.get("target_id")
+        nonce = packet.get("request_nonce")
+        if target_id != self.public_id or not isinstance(nonce, str):
+            return
+        if not self._replay.accept(packet["public_id"], int(packet["seq"])):
+            return
+        if not self.store.mark_seen(packet["message_id"]):
+            return
+        response = build_device_packet(
+            signing_key=self.identity.signing_private,
+            public_id=self.public_id,
+            message_type="presence-response",
+            seq=self._next_seq(),
+            request_nonce=nonce,
+            fields={"target_id": self.public_id, "subnet": self.subnet or ""},
+        )
+        try:
+            self._udp.send(response, source)
+        except OSError:
+            pass
+
+    def _handle_presence_response(self, packet: dict[str, Any], source: Address) -> None:
+        nonce = packet.get("request_nonce")
+        if not isinstance(nonce, str):
+            return
+        sender = packet.get("public_id")
+        if isinstance(sender, str):
+            self._remember_peer(sender, lastAddress=format_address(source), lastSeen=int(time.time() * 1000))
+        with self._responses_lock:
+            q = self._responses.get(nonce)
+        if q is not None:
+            q.put(packet)
+
+    def _resolve_peer_address(self, peer_id: str) -> tuple[dict[str, Any], Address]:
+        peer = self.lookup_peer(peer_id)
+        if not isinstance(peer, dict):
+            raise EduChatError("peer not found")
+        address = peer.get("lastAddress")
+        if not isinstance(address, str) or not address:
+            raise EduChatError("peer address unknown")
+        addr = split_address(address)
+        if not self._send_presence(peer_id, addr):
+            # try tracker lookup once more for freshness
+            peer = self.lookup_peer(peer_id) or peer
+            address = peer.get("lastAddress")
+            if not isinstance(address, str):
+                raise EduChatError("peer unavailable")
+            addr = split_address(address)
+            if not self._send_presence(peer_id, addr):
+                raise EduChatError("peer unavailable")
+        self._remember_peer(peer_id, lastAddress=format_address(addr), lastSeen=int(time.time() * 1000))
+        return peer, addr
+
+    def start_dm(self, peer_id: str, intro: str = "hi") -> dict[str, Any]:
+        peer, addr = self._resolve_peer_address(peer_id)
+        if not isinstance(peer.get("encryptionKey"), str):
+            enc = peer.get("encryption_key")
+            if isinstance(enc, str):
+                peer["encryptionKey"] = enc
+            else:
+                raise EduChatError("peer encryption key missing")
+        text = intro.strip() or "hi"
+        if len(text.encode("utf-8")) > DM_TEXT_MAX:
+            raise EduChatError("intro is too long")
+        request_id = str(uuid.uuid4())
+        ts = int(time.time() * 1000)
+        nonce, ciphertext = self._encrypt_for_peer(peer, message_id=request_id, target_id=peer_id, timestamp_ms=ts, text=text)
+        packet = build_device_packet(
+            signing_key=self.identity.signing_private,
+            public_id=self.public_id,
+            message_type="dm-request",
+            seq=self._next_seq(),
+            message_id=request_id,
+            timestamp_ms=ts,
+            fields={
+                "target_id": peer_id,
+                "encryption_key": self.identity.encryption_public_b64,
+                "nonce": nonce,
+                "ciphertext": ciphertext,
+                "display_name": self.display_name,
+                "retry_of": None,
+            },
+        )
+        conversation = self.store.upsert_dm_conversation(
+            peer_id,
+            state="requested",
+            requestId=request_id,
+            requestExpiresAtMs=ts + DM_REQUEST_TIMEOUT_MS,
+            lastMessageAtMs=ts,
+        )
+        if self._udp is None:
+            raise EduChatError("network not ready")
+        self._udp.send(packet, addr, limit=DM_PACKET_MAX)
+        with self._dm_lock:
+            self._dm_pending[request_id] = {"peer_id": peer_id, "addr": format_address(addr), "text": text, "ts": ts}
+        threading.Thread(target=self._dm_request_timeout, args=(request_id, peer_id), daemon=True).start()
+        return conversation
+
+    def _dm_request_timeout(self, request_id: str, peer_id: str) -> None:
+        time.sleep(DM_REQUEST_TIMEOUT_MS / 1000)
+        conv = self.store.conversation_for_peer(peer_id)
+        if not conv:
+            return
+        if conv.get("state") == "requested" and conv.get("requestId") == request_id:
+            self.store.upsert_dm_conversation(peer_id, state="unavailable", requestId=None)
+
+    def _handle_dm_request(self, packet: dict[str, Any], source: Address) -> None:
+        if not self._replay.accept(packet["public_id"], int(packet["seq"])):
+            return
+        if self.store.has_seen(packet["message_id"]):
+            return
+        if packet.get("target_id") != self.public_id:
+            return
+        sender_id = require_str(packet.get("public_id"), "public_id")
+        sender_enc = require_str(packet.get("encryption_key"), "encryption_key")
+        self._remember_peer(sender_id, encryptionKey=sender_enc, lastAddress=format_address(source), displayName=packet.get("display_name"), lastSeen=int(time.time() * 1000))
+        try:
+            text = self._decrypt_from_peer(packet)
+        except Exception:
+            return
+        # Auto-accept for this minimal online-only implementation.
+        conv = self.store.conversation_for_peer(sender_id)
+        now = int(time.time() * 1000)
+        if conv and conv.get("state") == "active":
+            pass
+        else:
+            self.store.upsert_dm_conversation(sender_id, state="active", requestId=None, lastMessageAtMs=now)
+        self._send_dm_response(packet, accepted=True, reason="")
+        # Store intro as a message.
+        msg = {
+            "id": packet["message_id"],
+            "conversationId": dm_conversation_id(sender_id),
+            "senderId": sender_id,
+            "senderName": packet.get("display_name") or sender_id[:12],
+            "content": text,
+            "timestampMs": require_int(packet.get("timestamp_ms"), "timestamp_ms", 1),
+            "senderSeq": int(packet["seq"]),
+            "direction": "in",
+            "state": "delivered",
+            "isOutgoing": False,
+        }
+        if self.store.add_message(msg):
+            self._emit_message(msg)
+
+    def _send_dm_response(self, request_packet: dict[str, Any], *, accepted: bool, reason: str) -> None:
+        if self._udp is None:
+            return
+        peer_id = require_str(request_packet.get("public_id"), "public_id")
+        peer = self.store.get_peer(peer_id) or {}
+        if not isinstance(peer.get("encryptionKey"), str):
+            return
+        request_id = require_str(request_packet.get("message_id"), "message_id")
+        ts = int(time.time() * 1000)
+        msg_id = str(uuid.uuid4())
+        nonce, ciphertext = self._encrypt_for_peer(peer, message_id=msg_id, target_id=peer_id, timestamp_ms=ts, text=reason[:DM_TEXT_MAX])
+        packet = build_device_packet(
+            signing_key=self.identity.signing_private,
+            public_id=self.public_id,
+            message_type="dm-response",
+            seq=self._next_seq(),
+            message_id=msg_id,
+            timestamp_ms=ts,
+            fields={
+                "target_id": peer_id,
+                "encryption_key": self.identity.encryption_public_b64,
+                "nonce": nonce,
+                "ciphertext": ciphertext,
+                "display_name": self.display_name,
+                "request_message_id": request_id,
+                "accepted": accepted,
+            },
+        )
+        addr = peer.get("lastAddress")
+        if isinstance(addr, str):
+            try:
+                self._udp.send(packet, split_address(addr), limit=DM_PACKET_MAX)
+            except Exception:
+                pass
+
+    def _handle_dm_response(self, packet: dict[str, Any], source: Address) -> None:
+        if not self._replay.accept(packet["public_id"], int(packet["seq"])):
+            return
+        if self.store.has_seen(packet["message_id"]):
+            return
+        if packet.get("target_id") != self.public_id:
+            return
+        sender_id = require_str(packet.get("public_id"), "public_id")
+        req_id = packet.get("request_message_id")
+        conv = self.store.conversation_for_peer(sender_id)
+        if not conv or conv.get("requestId") != req_id or conv.get("state") != "requested":
+            return
+        accepted = packet.get("accepted") is True
+        if accepted:
+            self.store.upsert_dm_conversation(sender_id, state="active", requestId=None, lastMessageAtMs=int(time.time() * 1000))
+        else:
+            self.store.upsert_dm_conversation(sender_id, state="declined", requestId=None)
+        with self._dm_lock:
+            self._dm_pending.pop(req_id, None) if isinstance(req_id, str) else None
+
+    def send_dm_message(self, peer_id: str, text: str) -> dict[str, Any]:
+        conv = self.store.conversation_for_peer(peer_id)
+        if not conv or conv.get("state") != "active":
+            # try to start DM first
+            conv = self.start_dm(peer_id, text)
+            # mark as pending message; the intro carried the text
+            msg = {
+                "id": conv.get("requestId") or str(uuid.uuid4()),
+                "conversationId": dm_conversation_id(peer_id),
+                "senderId": self.public_id,
+                "senderName": self.display_name,
+                "content": text,
+                "timestampMs": int(time.time() * 1000),
+                "senderSeq": self.identity.seq,
+                "direction": "out",
+                "state": "sent",
+                "isOutgoing": True,
+            }
+            self.store.add_message(msg)
+            self._emit_message(msg)
+            return msg
+
+        peer, addr = self._resolve_peer_address(peer_id)
+        if len(text.encode("utf-8")) > DM_TEXT_MAX:
+            raise EduChatError("DM text too long")
+        ts = int(time.time() * 1000)
+        msg_id = str(uuid.uuid4())
+        nonce, ciphertext = self._encrypt_for_peer(peer, message_id=msg_id, target_id=peer_id, timestamp_ms=ts, text=text)
+        packet = build_device_packet(
+            signing_key=self.identity.signing_private,
+            public_id=self.public_id,
+            message_type="dm-message",
+            seq=self._next_seq(),
+            message_id=msg_id,
+            timestamp_ms=ts,
+            fields={
+                "target_id": peer_id,
+                "encryption_key": self.identity.encryption_public_b64,
+                "nonce": nonce,
+                "ciphertext": ciphertext,
+                "display_name": self.display_name,
+            },
+        )
+        if self._udp is None:
+            raise EduChatError("network not ready")
+        self._udp.send(packet, addr, limit=DM_PACKET_MAX)
+        msg = {
+            "id": msg_id,
+            "conversationId": dm_conversation_id(peer_id),
+            "senderId": self.public_id,
+            "senderName": self.display_name,
+            "content": text,
+            "timestampMs": ts,
+            "senderSeq": packet["seq"],
+            "direction": "out",
+            "state": "sent",
+            "isOutgoing": True,
+        }
+        self.store.add_message(msg)
+        self._emit_message(msg)
+        # ack timeout
+        def _ack_timeout() -> None:
+            time.sleep(DM_ACK_TIMEOUT_MS / 1000)
+            current = self.store.message_by_id(msg_id)
+            if current and current.get("state") == "sent":
+                self.store.update_message_state(msg_id, "failed")
+        threading.Thread(target=_ack_timeout, daemon=True).start()
+        return msg
+
+    def _handle_dm_message(self, packet: dict[str, Any], source: Address) -> None:
+        if not self._replay.accept(packet["public_id"], int(packet["seq"])):
+            return
+        if self.store.has_seen(packet["message_id"]):
+            return
+        if packet.get("target_id") != self.public_id:
+            return
+        sender_id = require_str(packet.get("public_id"), "public_id")
+        conv = self.store.conversation_for_peer(sender_id)
+        if not conv or conv.get("state") != "active":
+            return
+        try:
+            text = self._decrypt_from_peer(packet)
+        except Exception:
+            return
+        ts = require_int(packet.get("timestamp_ms"), "timestamp_ms", 1)
+        msg = {
+            "id": packet["message_id"],
+            "conversationId": dm_conversation_id(sender_id),
+            "senderId": sender_id,
+            "senderName": packet.get("display_name") or sender_id[:12],
+            "content": text,
+            "timestampMs": ts,
+            "senderSeq": int(packet["seq"]),
+            "direction": "in",
+            "state": "delivered",
+            "isOutgoing": False,
+        }
+        if self.store.add_message(msg):
+            self._emit_message(msg)
+        # ack
+        if self._udp is not None:
+            ack = build_device_packet(
+                signing_key=self.identity.signing_private,
+                public_id=self.public_id,
+                message_type="dm-ack",
+                seq=self._next_seq(),
+                fields={"target_id": sender_id, "ack_message_id": packet["message_id"]},
+            )
+            try:
+                self._udp.send(ack, source)
+            except OSError:
+                pass
+
+    def _handle_dm_ack(self, packet: dict[str, Any], source: Address) -> None:
+        if not self._replay.accept(packet["public_id"], int(packet["seq"])):
+            return
+        if self.store.has_seen(packet["message_id"]):
+            return
+        if packet.get("target_id") != self.public_id:
+            return
+        ack_id = packet.get("ack_message_id")
+        if not isinstance(ack_id, str):
+            return
+        msg = self.store.message_by_id(ack_id)
+        if not msg:
+            return
+        # only original sender accepts ack from intended recipient
+        if msg.get("senderId") != self.public_id:
+            return
+        # ensure ack comes from the DM peer (best effort)
+        peer_id = msg.get("conversationId", "").removeprefix("dm:")
+        if peer_id and packet.get("public_id") != peer_id:
+            return
+        if msg.get("state") in ("sent", "failed"):
+            self.store.update_message_state(ack_id, "delivered")
+
+    # ------------------------------------------------------------------
+    # File transfer (online-only, over active DM)
+    # ------------------------------------------------------------------
+    def send_file_offer(self, peer_id: str, path: str) -> dict[str, Any]:
+        import hashlib, mimetypes, os
+        conv = self.store.conversation_for_peer(peer_id)
+        if not conv or conv.get("state") != "active":
+            raise EduChatError("DM must be active before sending files")
+        peer, addr = self._resolve_peer_address(peer_id)
+        file_path = Path(path).expanduser()
+        data = file_path.read_bytes()
+        if len(data) > FILE_MAX_BYTES:
+            raise EduChatError("file is too large (max 200 MB)")
+        digest = hashlib.sha256(data).hexdigest()
+        offer = {
+            "file_id": str(uuid.uuid4()),
+            "name": file_path.name[:255],
+            "size": len(data),
+            "mime": mimetypes.guess_type(file_path.name)[0] or "application/octet-stream",
+            "sha256": digest,
+            "expires_at_ms": int(time.time() * 1000) + FILE_OFFER_TTL_MS,
+            "path": str(file_path),
+            "peer_id": peer_id,
+        }
+        packet = build_device_packet(
+            signing_key=self.identity.signing_private,
+            public_id=self.public_id,
+            message_type="file-offer",
+            seq=self._next_seq(),
+            fields={
+                "target_id": peer_id,
+                "file_id": offer["file_id"],
+                "name": offer["name"],
+                "size": offer["size"],
+                "mime": offer["mime"],
+                "sha256": offer["sha256"],
+                "expires_at_ms": offer["expires_at_ms"],
+            },
+        )
+        if self._udp is None:
+            raise EduChatError("network not ready")
+        self._udp.send(packet, addr)
+        with self._file_lock:
+            self._file_offers[offer["file_id"]] = {**offer, "direction": "out", "state": "offered"}
+        return offer
+
+    def _handle_file_offer(self, packet: dict[str, Any], source: Address) -> None:
+        if not self._replay.accept(packet["public_id"], int(packet["seq"])):
+            return
+        if self.store.has_seen(packet["message_id"]):
+            return
+        if packet.get("target_id") != self.public_id:
+            return
+        sender_id = require_str(packet.get("public_id"), "public_id")
+        conv = self.store.conversation_for_peer(sender_id)
+        if not conv or conv.get("state") != "active":
+            return
+        name = require_str(packet.get("name"), "name")
+        size = require_int(packet.get("size"), "size", 0)
+        if size > FILE_MAX_BYTES or len(name.encode("utf-8")) > 255:
+            return
+        offer = {
+            "file_id": require_str(packet.get("file_id"), "file_id"),
+            "name": name,
+            "size": size,
+            "mime": require_str(packet.get("mime"), "mime"),
+            "sha256": require_str(packet.get("sha256"), "sha256"),
+            "expires_at_ms": require_int(packet.get("expires_at_ms"), "expires_at_ms", 1),
+            "peer_id": sender_id,
+            "address": format_address(source),
+            "tcp_port": require_int(packet.get("tcp_port"), "tcp_port", 1, 65535) if isinstance(packet.get("tcp_port"), int) else self.tcp_port,
+            "direction": "in",
+            "state": "offered",
+        }
+        with self._file_lock:
+            self._file_offers[offer["file_id"]] = offer
+        # auto-accept for minimal online-only flow
+        self.accept_file_offer(offer["file_id"])
+
+    def accept_file_offer(self, file_id: str) -> None:
+        with self._file_lock:
+            offer = self._file_offers.get(file_id)
+        if not offer or offer.get("direction") != "in":
+            return
+        peer_id = offer["peer_id"]
+        addr = split_address(offer["address"])
+        packet = build_device_packet(
+            signing_key=self.identity.signing_private,
+            public_id=self.public_id,
+            message_type="file-accept",
+            seq=self._next_seq(),
+            fields={"target_id": peer_id, "file_id": file_id, "tcp_port": self.tcp_port},
+        )
+        if self._udp is None:
+            return
+        self._udp.send(packet, addr)
+        with self._file_lock:
+            offer["state"] = "accepted"
+
+    def decline_file_offer(self, file_id: str) -> None:
+        with self._file_lock:
+            offer = self._file_offers.get(file_id)
+        if not offer or offer.get("direction") != "in":
+            return
+        peer_id = offer["peer_id"]
+        addr = split_address(offer["address"])
+        packet = build_device_packet(
+            signing_key=self.identity.signing_private,
+            public_id=self.public_id,
+            message_type="file-decline",
+            seq=self._next_seq(),
+            fields={"target_id": peer_id, "file_id": file_id},
+        )
+        if self._udp is None:
+            return
+        self._udp.send(packet, addr)
+        with self._file_lock:
+            offer["state"] = "declined"
+
+    def _handle_file_accept(self, packet: dict[str, Any], source: Address) -> None:
+        if not self._replay.accept(packet["public_id"], int(packet["seq"])):
+            return
+        if self.store.has_seen(packet["message_id"]):
+            return
+        if packet.get("target_id") != self.public_id:
+            return
+        file_id = packet.get("file_id")
+        if not isinstance(file_id, str):
+            return
+        with self._file_lock:
+            offer = self._file_offers.get(file_id)
+        if not offer or offer.get("direction") != "out" or offer.get("state") != "offered":
+            return
+        if packet.get("public_id") != offer.get("peer_id"):
+            return
+        with self._file_lock:
+            offer["state"] = "accepted"
+        peer_port = int(packet.get("tcp_port") or self.tcp_port)
+        threading.Thread(
+            target=self._send_file_transfer, args=(offer, source, peer_port), daemon=True
+        ).start()
+
+    def _handle_file_decline(self, packet: dict[str, Any], source: Address) -> None:
+        if not self._replay.accept(packet["public_id"], int(packet["seq"])):
+            return
+        if self.store.has_seen(packet["message_id"]):
+            return
+        file_id = packet.get("file_id")
+        if isinstance(file_id, str):
+            with self._file_lock:
+                offer = self._file_offers.get(file_id)
+                if offer and offer.get("direction") == "out":
+                    offer["state"] = "declined"
+
+    def _send_file_transfer(self, offer: dict[str, Any], source: Address, peer_port: int) -> None:
+        import socket as _socket, hashlib
+        path = Path(offer["path"])
+        try:
+            data = path.read_bytes()
+        except OSError:
+            return
+        header = build_device_packet(
+            signing_key=self.identity.signing_private,
+            public_id=self.public_id,
+            message_type="file-transfer",
+            seq=self._next_seq(),
+            fields={
+                "target_id": offer["peer_id"],
+                "file_id": offer["file_id"],
+                "name": offer["name"],
+                "size": len(data),
+                "mime": offer["mime"],
+                "sha256": offer["sha256"],
+                "payload_size": len(data),
+            },
+        )
+        try:
+            with _socket.create_connection((source[0], peer_port), timeout=10) as sock:
+                send_frame(sock, header)
+                sock.sendall(data)
+        except OSError:
+            with self._file_lock:
+                offer["state"] = "failed"
+            return
+        with self._file_lock:
+            offer["state"] = "sent"

@@ -1,3 +1,9 @@
-*/__pycache__/*
-**/__pycache__/
+__pycache__/
 *.pyc
+
+# Flutter
+app/.dart_tool/
+app/build/
+app/.flutter-plugins
+app/.flutter-plugins-dependencies
+app/android/app/build/

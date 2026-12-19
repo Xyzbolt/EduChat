@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import os
 import struct
 from dataclasses import dataclass
 
@@ -177,6 +178,10 @@ def _quarter_round(state: list[int], a: int, b: int, c: int, d: int) -> None:
     state[d] = _rotate_left(state[d] ^ state[a], 8)
     state[c] = (state[c] + state[d]) & 0xFFFFFFFF
     state[b] = _rotate_left(state[b] ^ state[c], 7)
+
+
+def random_nonce() -> bytes:
+    return os.urandom(NONCE_BYTES)
 
 
 def hchacha20(key: bytes, nonce: bytes) -> bytes:

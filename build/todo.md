@@ -33,7 +33,7 @@
 - [x] Create `files.md` and `variable.md` (834b4aa)
 - [ ] Review and freeze this document set
 - [ ] Freeze packet schema v1 and the canonical-JSON test vector (packets.md)
-- [ ] Add cross-language canonical-JSON and packet-size tests to Tests.md
+- [ ] Add cross-language canonical-JSON and packet-size tests to Tests.md — packet-size tests are automated; Kotlin/C++ fixtures remain pending
 
 # Phase 1 - Local VLAN Chat
 ---
@@ -78,7 +78,7 @@
 - [x] Add the last-known-address fallback in the client (connections.md, Discovery) (8cf287d)
 - [ ] Test tracker reboot: registry is empty, reset is broadcast, devices re-register, lookups miss until then (tracker.md, Failure and Recovery)
 - [ ] Test supernode failover after a missing relay ack, without any heartbeat (tracker.md, Failure and Recovery)
-- [ ] Test registry eviction, `registry-full` with `retry_after_ms`, and the `arena-full` / `subnet-limit` reasons (tracker.md, Registry)
+- [x] Test registry eviction, `registry-full` with `retry_after_ms`, and the `arena-full` / `subnet-limit` reasons (tracker.md, Registry) (ae933bf)
 
 # Phase 4 - University Channel
 ---

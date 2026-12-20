@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from educhat.canonical import dump_bytes
 from educhat.client import EduChatClient
 from educhat.crypto import generate_signing_keypair, b64encode
 from educhat.identity import Identity, IdentityStore
@@ -61,16 +62,16 @@ class SequenceIntegrationTests(unittest.TestCase):
             sender = Identity.create("sender")
             two = _group(sender, seq=2, message_id="m2")
             one = _group(sender, seq=1, message_id="m1")
-            client._handle_datagram(__import__("educhat.canonical", fromlist=["dump_bytes"]).dump_bytes(two), (SENDER_IP, 5001))
-            client._handle_datagram(__import__("educhat.canonical", fromlist=["dump_bytes"]).dump_bytes(one), (SENDER_IP, 5001))
-            client._handle_datagram(__import__("educhat.canonical", fromlist=["dump_bytes"]).dump_bytes(one), (SENDER_IP, 5001))
+            client._handle_datagram(dump_bytes(two), (SENDER_IP, 5001))
+            client._handle_datagram(dump_bytes(one), (SENDER_IP, 5001))
+            client._handle_datagram(dump_bytes(one), (SENDER_IP, 5001))
             self.assertEqual([m["senderSeq"] for m in client.messages("vlan")], [2, 1])
 
     def test_seq_older_than_window_is_dropped(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             client = _make_client(Path(directory))
             sender = Identity.create("sender")
-            dump = __import__("educhat.canonical", fromlist=["dump_bytes"]).dump_bytes
+            dump = dump_bytes
             client._handle_datagram(dump(_group(sender, seq=70, message_id="m70")), (SENDER_IP, 5001))
             client._handle_datagram(dump(_group(sender, seq=1, message_id="m1")), (SENDER_IP, 5001))
             self.assertEqual([m["senderSeq"] for m in client.messages("vlan")], [70])
@@ -79,7 +80,7 @@ class SequenceIntegrationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             client = _make_client(Path(directory))
             sender = Identity.create("sender")
-            dump = __import__("educhat.canonical", fromlist=["dump_bytes"]).dump_bytes
+            dump = dump_bytes
             client._handle_datagram(dump(_group(sender, seq=1, message_id="same")), (SENDER_IP, 5001))
             other = Identity.create("other")
             client._handle_datagram(dump(_group(other, seq=1, message_id="same")), (SENDER_IP, 5001))

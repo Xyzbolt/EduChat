@@ -87,6 +87,7 @@
 | `src/tests/test_tracker.py` | Registration, lookup, and subnet tests | Covers challenge and registry validation |
 | `src/tests/test_protocol_limits.py` | Serialized packet size-limit tests | Confirms wire packets stay under UDP caps |
 | `src/tests/test_sequence_and_limits.py` | Receive-path replay/seen integration tests | Covers client-side seq window and duplicate-ID handling |
+| `src/tests/test_protocol_behaviors.py` | Relay, DM, presence, reset, and tracker-state behavior tests | Covers in-memory protocol outcomes without hardware |
 
 ## Rule
 

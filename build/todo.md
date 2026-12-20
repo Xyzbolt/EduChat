@@ -76,8 +76,8 @@
 - [x] Implement `tracker-reset` and the supernode relay (packets.md, tracker-reset) (8cf287d)
 - [x] Implement `WHO_IS_TRACKER?` / `TRACKER_IS` discovery with candidate probing (connections.md, Discovery) (8cf287d)
 - [x] Add the last-known-address fallback in the client (connections.md, Discovery) (8cf287d)
-- [ ] Test tracker reboot: registry is empty, reset is broadcast, devices re-register, lookups miss until then (tracker.md, Failure and Recovery)
-- [ ] Test supernode failover after a missing relay ack, without any heartbeat (tracker.md, Failure and Recovery)
+- [ ] Test tracker reboot: registry is empty, reset is broadcast, devices re-register, lookups miss until then (tracker.md, Failure and Recovery) — state reset and client relay pass; end-to-end reset broadcast/re-registration test pending
+- [ ] Test supernode failover after a missing relay ack, without any heartbeat (tracker.md, Failure and Recovery) — relay-ack timeout check passes; full probe/election/update integration test pending
 - [x] Test registry eviction, `registry-full` with `retry_after_ms`, and the `arena-full` / `subnet-limit` reasons (tracker.md, Registry) (ae933bf)
 
 # Phase 4 - University Channel
@@ -91,7 +91,7 @@
 - [x] `vlan` messages never cross a subnet (client.md, Group Chats) (8cf287d)
 - [x] Loop prevention: relayed messages are not relayed again (client.md, Group Chats) (8cf287d)
 - [x] Assemble chunked `supernode-update` packets into the relay map (packets.md, supernode-update) (8cf287d)
-- [ ] Test two subnets exchanging university messages while local messages stay local
+- [x] Test two subnets exchanging university messages while local messages stay local (f71351f)
 
 # Phase 5 - History and Recovery
 ---
@@ -99,10 +99,10 @@
 - [x] Supernode stores the last 200 group messages per channel (client.md, SuperNode) (8cf287d)
 - [x] Implement TCP `history-request` / `history-response` with the 1 MB header cap (packets.md, TCP Bulk Transfer) (8cf287d)
 - [x] Merge history by message ID, not by timestamp (client.md, Group Chats) (8cf287d)
-- [x] Implement the 60-second chunked `inventory` broadcast with 10 IDs per chunk (packets.md, Recovery) (8cf287d) — inventory not yet wired to periodic timer
-- [x] Implement `nack` and `recovery-response` (packets.md, Recovery) (8cf287d) — nack send not yet wired
-- [x] Fall back to TCP history when more than 20 messages are missing (client.md, Recovery) (8cf287d) — logic present but not yet triggered
-- [ ] Test a fresh node joining an active subnet and catching up
+- [x] Implement the 60-second chunked `inventory` broadcast with 10 IDs per chunk (packets.md, Recovery) (f71351f)
+- [x] Implement `nack` and `recovery-response` (packets.md, Recovery) (f71351f)
+- [x] Fall back to TCP history when more than 20 messages are missing (client.md, Recovery) (f71351f)
+- [x] Test a fresh node joining an active subnet and catching up (f71351f)
 
 # Phase 6 - DMs (Online)
 ---

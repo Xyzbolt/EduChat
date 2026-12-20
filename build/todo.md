@@ -76,8 +76,8 @@
 - [x] Implement `tracker-reset` and the supernode relay (packets.md, tracker-reset) (8cf287d)
 - [x] Implement `WHO_IS_TRACKER?` / `TRACKER_IS` discovery with candidate probing (connections.md, Discovery) (8cf287d)
 - [x] Add the last-known-address fallback in the client (connections.md, Discovery) (8cf287d)
-- [x] Test tracker reboot: registry is empty, reset is broadcast, devices re-register, lookups miss until then (tracker.md, Failure and Recovery) (2e4a3b1)
-- [x] Test supernode failover after a missing relay ack, without any heartbeat (tracker.md, Failure and Recovery) (2e4a3b1) — probe timeout → election → offer/accept → new supernode verified; no heartbeat used
+- [x] Test tracker reboot: registry is empty, reset is broadcast, devices re-register, lookups miss until then (tracker.md, Failure and Recovery) (f5de3bd)
+- [x] Test supernode failover after a missing relay ack, without any heartbeat (tracker.md, Failure and Recovery) (f5de3bd) — probe timeout → election → offer/accept → new supernode verified; no heartbeat used
 - [x] Test registry eviction, `registry-full` with `retry_after_ms`, and the `arena-full` / `subnet-limit` reasons (tracker.md, Registry) (ae933bf)
 
 # Phase 4 - University Channel

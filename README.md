@@ -6,7 +6,7 @@
 ![C++](https://img.shields.io/badge/C%2B%2B-181717?style=flat-square&logo=cplusplus&logoColor=white)
 ![ESP32](https://img.shields.io/badge/ESP32-181717?style=flat-square&logo=espressif&logoColor=white)
 
-LAN chat and file sharing with no central server. Devices register with a tracker, learn each other's addresses, and send UDP/TCP packets directly. The tracker is RAM-only and keeps no chat history.
+A university-wide chat and file transfer application that runs on eduroam, bypassing the need to connect to the internet and providing extremely fast data transfer speeds
 
 ## Prototypes
 
@@ -31,25 +31,6 @@ Options:
 Run the test suite:
 ```
 PYTHONPATH=src python -m unittest discover -s src/tests -t src
-```
-
-### Legacy scripts prototype (`scripts/`)
-
-Simpler UDP node/supernode/tracker scripts used for early VLAN and unicast testing.
-
-Run:
-```
-cd scripts
-python educhat_tracker.py      # tracker on UDP 5000
-python educhat_device.py       # example device joining the tracker
-```
-
-Network test helpers under `scripts/tests/`:
-```
-python scripts/tests/unicast/udp_sender.py    # send to a target IP:port
-python scripts/tests/unicast/udp_reciever.py   # listen on a port
-python scripts/tests/multicast/sender.py       # send multicast
-python scripts/tests/multicast/reciever.py     # receive multicast
 ```
 
 ### Flutter app (`app/`)

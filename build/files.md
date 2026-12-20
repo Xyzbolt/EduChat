@@ -85,6 +85,8 @@
 | `src/tests/test_replay.py` | Sequence and seen-window tests | Covers duplicate and out-of-order rules |
 | `src/tests/test_storage.py` | Local message and state tests | Covers desktop persistence |
 | `src/tests/test_tracker.py` | Registration, lookup, and subnet tests | Covers challenge and registry validation |
+| `src/tests/test_protocol_limits.py` | Serialized packet size-limit tests | Confirms wire packets stay under UDP caps |
+| `src/tests/test_sequence_and_limits.py` | Receive-path replay/seen integration tests | Covers client-side seq window and duplicate-ID handling |
 
 ## Rule
 

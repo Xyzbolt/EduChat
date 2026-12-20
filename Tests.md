@@ -136,8 +136,8 @@
   - How: run `PYTHONPATH=src python -m unittest tests.test_recovery_and_relay.TwoSubnetRelayTests.test_university_crosses_subnets_and_vlan_stays_local`.
 - [x] A missing `relay-ack` triggers one rate-limited `supernode-check` (Python, 2026-12-20)
   - How: run `PYTHONPATH=src python -m unittest tests.test_recovery_and_relay.RelayAckTimeoutTests.test_missing_relay_ack_triggers_one_rate_limited_check`.
-- [ ] A `supernode-probe` timeout starts an election
-  - How: make the current supernode ignore probes; after 2s the tracker should emit a candidate offer/update for that subnet.
+- [x] A `supernode-probe` timeout starts an election (Python, 2026-12-20)
+  - How: run `PYTHONPATH=src python -m unittest tests.test_tracker_recovery.FailoverTests.test_missing_supernode_is_replaced_without_any_heartbeat`; the tracker probes the suspect, times out, runs offer/accept, and promotes the candidate without any heartbeat traffic.
 - [ ] A second `supernode-check` for the same subnet is coalesced while a probe or election is active
   - How: send two checks during an active election and verify one probe/election sequence and immediate `alive:false` responses.
 - [ ] A check during an active election receives `alive: false` immediately and does not start another election
@@ -226,10 +226,10 @@
   - How: deliver signed tracker-reset to a supernode and confirm it rebroadcasts locally once and forwards to peers per spec.
 - [x] A relayed `tracker-reset` is byte-identical and its signature still verifies (Python, 2026-12-20)
   - How: run `PYTHONPATH=src python -m unittest tests.test_protocol_behaviors.TrackerResetTests.test_supernode_relays_reset_bytes_unchanged`; verification against the pinned key happens in the client receive path.
-- [ ] Devices wait 0-2 seconds of random jitter before re-registering after a reset
-  - How: trigger reset across multiple clients and measure re-registration delay distribution is within 0-2s and not synchronized.
-- [ ] Devices re-register and lookups recover after the reset
-  - How: after reset+jitter re-registration, perform lookup for a re-registered device and confirm found=true with current address.
+- [x] Devices wait 0-2 seconds of random jitter before re-registering after a reset (Python, 2026-12-20)
+  - How: run `PYTHONPATH=src python -m unittest tests.test_tracker_recovery.TrackerResetTests.test_reset_broadcasts_three_times_and_re_registration_restores_lookup`; jitter is patched through `random.uniform` and the reset is broadcast 3 times on UDP 5000 and 5001.
+- [x] Devices re-register and lookups recover after the reset (Python, 2026-12-20)
+  - How: run `PYTHONPATH=src python -m unittest tests.test_tracker_recovery.TrackerResetTests.test_reset_broadcasts_three_times_and_re_registration_restores_lookup`; lookup returns found:false before re-registration and found:true after.
 - [ ] The tracker serves lookups during a full registry after evicting a non-supernode row
   - How: fill arena, force non-supernode eviction, then lookup an existing supernode/remaining row and confirm response.
 - [x] `registry-full` with reason `arena-full` is returned only when no row can be evicted; `subnet-limit` is returned for a 65th subnet (Python, 2026-12-20)
@@ -345,7 +345,7 @@
 # Desktop Python (src/)
 ---
 
-Automated with `PYTHONPATH=src python -m unittest discover -s src/tests -t src` (95 tests, 2026-12-20).
+Automated with `PYTHONPATH=src python -m unittest discover -s src/tests -t src` (97 tests, 2026-12-20).
 
 ## Envelope, crypto, and limits:
 - [x] Canonical JSON sorts keys recursively, escapes only the required characters, and rejects floats and duplicate keys (`tests/test_canonical.py`)

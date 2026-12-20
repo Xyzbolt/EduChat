@@ -89,6 +89,7 @@
 | `src/tests/test_sequence_and_limits.py` | Receive-path replay/seen integration tests | Covers client-side seq window and duplicate-ID handling |
 | `src/tests/test_protocol_behaviors.py` | Relay, DM, presence, reset, and tracker-state behavior tests | Covers in-memory protocol outcomes without hardware |
 | `src/tests/test_recovery_and_relay.py` | Two-subnet relay, history catch-up, and inventory recovery tests | Covers map freshness, TCP catch-up, and NACK recovery without hardware |
+| `src/tests/test_tracker_recovery.py` | Tracker reset broadcast and no-heartbeat supernode failover tests | Covers tracker reboot recovery and election without hardware |
 
 ## Rule
 

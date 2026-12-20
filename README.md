@@ -100,5 +100,3 @@ The tracker public key must match the key pinned in every client.
 - `tracker.md` — ESP32 tracker behavior
 - `todo.md` — phased implementation checklist
 - `Tests.md` — verified behavior and how to reproduce each item
-
-`scripts/desktop_frontend/` is intentionally left untouched.

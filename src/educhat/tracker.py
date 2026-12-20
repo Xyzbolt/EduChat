@@ -770,6 +770,10 @@ class TrackerServer:
                 self._send_packet(response, source)
                 for update in updates:
                     self._queue_paced(update, source)
+                if response.get("role") == "supernode":
+                    subnet = response.get("subnet")
+                    if isinstance(subnet, str):
+                        self._notify_map_change(subnet, "registered", source)
             elif message_type == "lookup-request":
                 self._send_packet(self.state.lookup(packet, source), source)
             elif message_type == "map-request":

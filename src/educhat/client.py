@@ -25,6 +25,7 @@ from .canonical import (
     validate_group_fields,
 )
 from .constants import (
+    CHANNELS,
     DISCOVERY_WINDOW_MS,
     DM_ACK_TIMEOUT_MS,
     DM_PACKET_MAX,
@@ -38,7 +39,11 @@ from .constants import (
     GROUP_MESSAGE_MAX,
     GROUP_TEXT_MAX,
     HISTORY_LIMIT,
+    INVENTORY_CHUNK_GAP_MS,
+    INVENTORY_IDS_PER_CHUNK,
+    INVENTORY_INTERVAL_MS,
     MAX_UDP_DATAGRAM,
+    NACK_MAX_IDS,
     PRESENCE_TIMEOUT_MS,
     RELAY_ACK_TIMEOUT_MS,
     RELAY_RETRY_MS,
@@ -155,6 +160,10 @@ class EduChatClient:
         self._ack_lock = threading.Lock()
         self._relayed_resets: set[str] = set()
         self._last_supernode_check = 0.0
+        self._inventory_assemblies: dict[str, dict[str, Any]] = {}
+        self._inventory_lock = threading.Lock()
+        self._inventory_stop = threading.Event()
+        self._inventory_thread: threading.Thread | None = None
 
         self._replay = ReplayTracker(
             highest_provider=store.replay_highest,
@@ -194,6 +203,7 @@ class EduChatClient:
     def stop(self) -> None:
         self._running = False
         self._connect_stop.set()
+        self._stop_inventory()
         if self._udp is not None:
             self._udp.close()
             self._udp = None
@@ -476,6 +486,10 @@ class EduChatClient:
                 "address": format_address((self.network.local_ip, self.port)),
             }
         self._store_map()
+        if role == "supernode":
+            self._start_inventory()
+        else:
+            self._stop_inventory()
         if self.on_registered is not None:
             self.on_registered(
                 {
@@ -536,6 +550,12 @@ class EduChatClient:
             self._handle_file_accept(packet, source)
         elif message_type == "file-decline":
             self._handle_file_decline(packet, source)
+        elif message_type == "inventory":
+            self._handle_inventory(packet, source)
+        elif message_type == "nack":
+            self._handle_nack(packet, source)
+        elif message_type == "recovery-response":
+            self._handle_recovery_response(packet, source)
 
     def _reply_tracker_hint(self, source: Address) -> None:
         if self.tracker_address is None or self._udp is None:
@@ -1075,6 +1095,201 @@ class EduChatClient:
             )
 
     # ------------------------------------------------------------------
+    # Inventory and NACK recovery
+    # ------------------------------------------------------------------
+    def _start_inventory(self) -> None:
+        if not self.is_supernode() or self._running is False:
+            return
+        if self._inventory_thread is not None and self._inventory_thread.is_alive():
+            return
+        self._inventory_stop.clear()
+        thread = threading.Thread(
+            target=self._inventory_loop,
+            name="educhat-inventory",
+            daemon=True,
+        )
+        self._inventory_thread = thread
+        thread.start()
+
+    def _stop_inventory(self) -> None:
+        self._inventory_stop.set()
+        thread = self._inventory_thread
+        if thread is not None and thread.is_alive() and thread is not threading.current_thread():
+            thread.join(timeout=1)
+        self._inventory_thread = None
+
+    def _inventory_loop(self) -> None:
+        interval = INVENTORY_INTERVAL_MS / 1000
+        while not self._inventory_stop.wait(interval):
+            if not self.is_supernode():
+                return
+            try:
+                self._send_inventory()
+            except Exception:
+                continue
+
+    def _send_inventory(self) -> None:
+        if not self.is_supernode():
+            return
+        for channel in CHANNELS:
+            messages = self.store.recent_channel_messages(channel, 0, HISTORY_LIMIT)
+            ids = [
+                str(message.get("id"))
+                for message in reversed(messages)
+                if isinstance(message.get("id"), str)
+            ]
+            chunks = [
+                ids[index : index + INVENTORY_IDS_PER_CHUNK]
+                for index in range(0, len(ids), INVENTORY_IDS_PER_CHUNK)
+            ] or [[]]
+            inventory_id = str(uuid.uuid4())
+            for index, chunk in enumerate(chunks):
+                packet = build_device_packet(
+                    signing_key=self.identity.signing_private,
+                    public_id=self.public_id,
+                    message_type="inventory",
+                    seq=self._next_seq(),
+                    fields={
+                        "inventory_id": inventory_id,
+                        "channel": channel,
+                        "chunk_index": index,
+                        "chunk_count": len(chunks),
+                        "message_ids": chunk,
+                    },
+                )
+                self._broadcast_bytes(dump_bytes(packet))
+                if index + 1 < len(chunks):
+                    time.sleep(INVENTORY_CHUNK_GAP_MS / 1000)
+
+    def _handle_inventory(self, packet: dict[str, Any], source: Address) -> None:
+        local = self.local_supernode
+        if not isinstance(local, dict) or local.get("public_id") != packet.get("public_id"):
+            return
+        if self.network is not None and not self.network.contains(source[0]):
+            return
+        inventory_id = packet.get("inventory_id")
+        channel = packet.get("channel")
+        message_ids = packet.get("message_ids")
+        if not isinstance(inventory_id, str) or channel not in CHANNELS:
+            return
+        if not isinstance(message_ids, list) or len(message_ids) > INVENTORY_IDS_PER_CHUNK:
+            return
+        if any(not isinstance(item, str) for item in message_ids):
+            return
+        try:
+            index = require_int(packet.get("chunk_index"), "chunk_index", 0)
+            count = require_int(packet.get("chunk_count"), "chunk_count", 1, 64)
+        except CanonicalJSONError:
+            return
+        if index >= count:
+            return
+
+        now = int(time.time() * 1000)
+        with self._inventory_lock:
+            for key, stale in list(self._inventory_assemblies.items()):
+                if stale["expires_at_ms"] <= now:
+                    self._inventory_assemblies.pop(key, None)
+            assembly = self._inventory_assemblies.setdefault(
+                inventory_id,
+                {
+                    "channel": channel,
+                    "chunk_count": count,
+                    "chunks": {},
+                    "expires_at_ms": now + 5000,
+                },
+            )
+            if assembly["channel"] != channel or assembly["chunk_count"] != count:
+                return
+            if index in assembly["chunks"]:
+                return
+            assembly["chunks"][index] = list(message_ids)
+            if len(assembly["chunks"]) != count:
+                return
+            chunks = [assembly["chunks"][number] for number in range(count)]
+            self._inventory_assemblies.pop(inventory_id, None)
+
+        advertised: list[str] = []
+        for chunk in chunks:
+            advertised.extend(chunk)
+        missing = [message_id for message_id in advertised if not self.store.has_seen(message_id)]
+        if not missing:
+            return
+        if len(missing) > NACK_MAX_IDS:
+            self._sync_history()
+            return
+
+        address = local.get("address")
+        if not isinstance(address, str):
+            return
+        try:
+            target = split_address(address)
+        except ValueError:
+            return
+        packet = build_device_packet(
+            signing_key=self.identity.signing_private,
+            public_id=self.public_id,
+            message_type="nack",
+            seq=self._next_seq(),
+            fields={"target_id": local.get("public_id"), "missing_ids": missing},
+        )
+        if packet_size(packet) <= MAX_UDP_DATAGRAM:
+            self._udp.send(packet, target)
+
+    def _handle_nack(self, packet: dict[str, Any], source: Address) -> None:
+        if not self.is_supernode() or packet.get("target_id") != self.public_id:
+            return
+        if self.network is not None and not self.network.contains(source[0]):
+            return
+        missing_ids = packet.get("missing_ids")
+        if not isinstance(missing_ids, list) or not 1 <= len(missing_ids) <= NACK_MAX_IDS:
+            return
+        if any(not isinstance(item, str) for item in missing_ids):
+            return
+        if self._udp is None:
+            return
+        for message_id in missing_ids:
+            message = self.store.message_by_id(message_id)
+            payload = message.get("packet") if isinstance(message, dict) else None
+            if not isinstance(payload, dict) or not verify_device_packet(payload):
+                continue
+            response = build_device_packet(
+                signing_key=self.identity.signing_private,
+                public_id=self.public_id,
+                message_type="recovery-response",
+                seq=self._next_seq(),
+                fields={"payload": payload},
+            )
+            try:
+                self._udp.send(response, source, limit=MAX_UDP_DATAGRAM)
+            except OSError:
+                continue
+
+    def _handle_recovery_response(self, packet: dict[str, Any], source: Address) -> None:
+        local = self.local_supernode
+        if not isinstance(local, dict) or local.get("public_id") != packet.get("public_id"):
+            return
+        if self.network is not None and not self.network.contains(source[0]):
+            return
+        payload = packet.get("payload")
+        if isinstance(payload, dict):
+            self._accept_historical_packet(payload)
+
+    def _accept_historical_packet(self, packet: dict[str, Any]) -> bool:
+        if not verify_device_packet(packet):
+            return False
+        try:
+            channel = self._validate_inbound_group(packet)
+        except CanonicalJSONError:
+            return False
+        if channel not in CHANNELS or self.store.has_seen(packet["message_id"]):
+            return False
+        message = self._message_from_packet(packet, outgoing=False)
+        if not self.store.add_message(message):
+            return False
+        self._emit_message(message)
+        return True
+
+    # ------------------------------------------------------------------
     # History over TCP
     # ------------------------------------------------------------------
     def _sync_history(self) -> None:
@@ -1111,6 +1326,10 @@ class EduChatClient:
                     max_header=TCP_HISTORY_HEADER_MAX,
                 )
                 validate_device_packet(response, self.local_supernode["public_id"])
+                if response.get("message_type") != "history-response":
+                    continue
+                if response.get("request_nonce") != nonce:
+                    continue
                 self._merge_history(response)
                 return
             except Exception:
@@ -1122,19 +1341,8 @@ class EduChatClient:
         if not isinstance(messages, list):
             return
         for packet in messages:
-            if not isinstance(packet, dict) or not verify_device_packet(packet):
-                continue
-            try:
-                channel = self._validate_inbound_group(packet)
-            except CanonicalJSONError:
-                continue
-            if channel not in ("vlan", "university"):
-                continue
-            if self.store.has_seen(packet["message_id"]):
-                continue
-            message = self._message_from_packet(packet, outgoing=False)
-            if self.store.add_message(message):
-                self._emit_message(message)
+            if isinstance(packet, dict):
+                self._accept_historical_packet(packet)
 
     def _handle_tcp(self, connection: Any, source: Address) -> None:
         if self.network is None or not self.network.contains(source[0]):
@@ -1173,6 +1381,7 @@ class EduChatClient:
             public_id=self.public_id,
             message_type="history-response",
             seq=self._next_seq(),
+            request_nonce=header.get("request_nonce"),
             fields={"messages": packets},
         )
         send_frame(connection, response, max_header=TCP_HISTORY_HEADER_MAX)

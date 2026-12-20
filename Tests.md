@@ -80,12 +80,22 @@
   - How: run `PYTHONPATH=src python -m unittest tests.test_replay.ReplayWindowTests.test_older_than_window_is_dropped tests.test_sequence_and_limits.SequenceIntegrationTests.test_seq_older_than_window_is_dropped`.
 - [x] A replayed message ID is dropped against the 20,000-entry seen window (Python, 2026-12-20)
   - How: run `PYTHONPATH=src python -m unittest tests.test_replay.SeenWindowTests.test_duplicate_is_rejected tests.test_sequence_and_limits.SequenceIntegrationTests.test_duplicate_message_id_is_dropped_by_seen_window`.
-- [ ] A recovered group message older than the 64-packet `seq` window is accepted after signature and `SeenMessage` checks
-  - How: advance a receiver's seq window past an old signed group message, deliver it through recovery handling, and confirm it is accepted only when unseen and signature-valid.
-- [ ] A history-response item older than the 64-packet `seq` window is accepted after signature and `SeenMessage` checks
-  - How: return an old-seq signed message in a TCP history response; verify it is stored when unseen and dropped when the ID is already in the seen window.
-- [ ] A duplicate recovered message ID is dropped
-  - How: deliver the same recovered/history message ID twice (same or different seq path) and assert the store contains only one copy.
+- [x] A recovered group message older than the 64-packet `seq` window is accepted after signature and `SeenMessage` checks (Python, 2026-12-20)
+  - How: run `PYTHONPATH=src python -m unittest tests.test_recovery_and_relay.RecoveryTests.test_inventory_nack_and_recovery_restore_an_old_message`; the receiver's replay window is advanced to 100 before the old-seq recovery arrives.
+- [x] A history-response item older than the 64-packet `seq` window is accepted after signature and `SeenMessage` checks (Python, 2026-12-20)
+  - How: run `PYTHONPATH=src python -m unittest tests.test_recovery_and_relay.HistoryCatchUpTests.test_fresh_node_catches_up_and_ignores_duplicate_history`; the receiver's replay window is advanced past the historical seq values.
+- [x] A duplicate recovered message ID is dropped (Python, 2026-12-20)
+  - How: run `PYTHONPATH=src python -m unittest tests.test_recovery_and_relay.RecoveryTests.test_inventory_nack_and_recovery_restore_an_old_message tests.test_recovery_and_relay.HistoryCatchUpTests.test_fresh_node_catches_up_and_ignores_duplicate_history`.
+- [x] A fresh node catches up from the local supernode's TCP history after registration (Python, 2026-12-20)
+  - How: run `PYTHONPATH=src python -m unittest tests.test_recovery_and_relay.HistoryCatchUpTests.test_fresh_node_catches_up_and_ignores_duplicate_history`.
+- [x] An `inventory` with a missing message produces a `nack`, and the `recovery-response` restores it (Python, 2026-12-20)
+  - How: run `PYTHONPATH=src python -m unittest tests.test_recovery_and_relay.RecoveryTests.test_inventory_nack_and_recovery_restore_an_old_message`.
+- [x] More than 20 missing inventory IDs fall back to TCP history instead of a `nack` (Python, 2026-12-20)
+  - How: run `PYTHONPATH=src python -m unittest tests.test_recovery_and_relay.RecoveryTests.test_more_than_twenty_missing_ids_uses_tcp_history`.
+- [x] Existing supernodes receive a signed map update when a new supernode registers (Python, 2026-12-20)
+  - How: run `PYTHONPATH=src python -m unittest tests.test_recovery_and_relay.MapFreshnessTests.test_existing_supernode_gets_update_when_second_supernode_registers`.
+- [x] A `history-response` echoes the `request_nonce` and is rejected when it does not (Python, 2026-12-20)
+  - How: run `PYTHONPATH=src python -m unittest tests.test_recovery_and_relay.HistoryCatchUpTests.test_fresh_node_catches_up_and_ignores_duplicate_history`; the fake TCP server builds the response from the request header.
 - [x] A replayed `connection-confirm` with an old challenge or the wrong `public_id` is rejected (Python, 2026-12-20)
   - How: run `PYTHONPATH=src python -m unittest tests.test_protocol_behaviors.TrackerStateBehaviorTests.test_confirm_with_wrong_public_id_or_expired_challenge_is_rejected`.
 - [x] An identical `connection-confirm` retry returns the cached `connection-response` (Python, 2026-12-20)
@@ -122,10 +132,10 @@
   - How: seed a cached peer address, make tracker lookup miss/time out, then verify only a signed matching `presence-response` allows DM start.
 - [x] A peer that does not answer is `unavailable` and nothing is queued (Python, 2026-12-20)
   - How: run `PYTHONPATH=src python -m unittest tests.test_protocol_behaviors.PresenceTests.test_missing_presence_response_leaves_no_dm_payload`; the timeout is shortened to 20 ms in the test.
-- [ ] A `university` message gets `relay-ack` from the local supernode
-  - How: send a `university` group message to a supernode and assert a signed `relay-ack` for that `message_id` is returned within 2s.
-- [ ] A missing `relay-ack` triggers one rate-limited `supernode-check`
-  - How: drop relay acks, send a university message, and confirm the client issues at most one `supernode-check` per 10s.
+- [x] A `university` message gets `relay-ack` from the local supernode (Python, 2026-12-20)
+  - How: run `PYTHONPATH=src python -m unittest tests.test_recovery_and_relay.TwoSubnetRelayTests.test_university_crosses_subnets_and_vlan_stays_local`.
+- [x] A missing `relay-ack` triggers one rate-limited `supernode-check` (Python, 2026-12-20)
+  - How: run `PYTHONPATH=src python -m unittest tests.test_recovery_and_relay.RelayAckTimeoutTests.test_missing_relay_ack_triggers_one_rate_limited_check`.
 - [ ] A `supernode-probe` timeout starts an election
   - How: make the current supernode ignore probes; after 2s the tracker should emit a candidate offer/update for that subnet.
 - [ ] A second `supernode-check` for the same subnet is coalesced while a probe or election is active
@@ -154,14 +164,14 @@
   - How: run `PYTHONPATH=src python -m unittest tests.test_client.ClientGroupChatTests.test_outside_subnet_datagram_is_dropped`.
 - [x] A `relay-ack` from a non-supernode or for the wrong message ID is ignored (Python, 2026-12-20)
   - How: run `PYTHONPATH=src python -m unittest tests.test_protocol_behaviors.RelayTests.test_relay_ack_requires_known_supernode_and_matching_id`.
-- [ ] An `inventory` or `recovery-response` from a non-supernode is ignored
-  - How: send signed inventory/recovery-response from a normal peer and verify no recovery fetch/state change occurs.
+- [x] An `inventory` or `recovery-response` from a non-supernode is ignored (Python, 2026-12-20)
+  - How: run `PYTHONPATH=src python -m unittest tests.test_recovery_and_relay.RecoveryTests.test_recovery_from_a_non_supernode_is_ignored`.
 - [x] A duplicate `broadcast-request` is acknowledged but not rebroadcast (Python, 2026-12-20)
   - How: run `PYTHONPATH=src python -m unittest tests.test_protocol_behaviors.RelayTests.test_duplicate_broadcast_request_is_acked_but_not_rebroadcast`.
-- [ ] A supernode relays its own `university` message without a self-ack
-  - How: send university message as supernode and confirm it relays to peer supernodes but does not wait for/require a local self-ack.
-- [ ] `vlan` messages never cross a subnet
-  - How: run two-subnet harness, send vlan on subnet A, assert subnet B receives nothing and no broadcast-request is emitted.
+- [x] A supernode relays its own `university` message without a self-ack (Python, 2026-12-20)
+  - How: run `PYTHONPATH=src python -m unittest tests.test_recovery_and_relay.TwoSubnetRelayTests.test_university_crosses_subnets_and_vlan_stays_local`; the sender emits one `broadcast-request` and no `relay-ack`.
+- [x] `vlan` messages never cross a subnet (Python, 2026-12-20)
+  - How: run `PYTHONPATH=src python -m unittest tests.test_recovery_and_relay.TwoSubnetRelayTests.test_university_crosses_subnets_and_vlan_stays_local`.
 
 ## DMs and files:
 - [x] A `dm-message` before `dm-response` accept is dropped (Python, 2026-12-20)
@@ -335,7 +345,7 @@
 # Desktop Python (src/)
 ---
 
-Automated with `PYTHONPATH=src python -m unittest discover -s src/tests -t src` (87 tests, 2026-12-20).
+Automated with `PYTHONPATH=src python -m unittest discover -s src/tests -t src` (95 tests, 2026-12-20).
 
 ## Envelope, crypto, and limits:
 - [x] Canonical JSON sorts keys recursively, escapes only the required characters, and rejects floats and duplicate keys (`tests/test_canonical.py`)

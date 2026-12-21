@@ -85,6 +85,7 @@ class StoreService {
     'seen': <Object?>[],
     'peers': <Object, Object?>{},
     'conversations': <Object, Object?>{},
+    'tracker': <String, Object?>{},
   };
 
   Future<File> _file() async {
@@ -104,6 +105,7 @@ class StoreService {
           'seen': decoded['seen'] is List ? decoded['seen'] : <Object?>[],
           'peers': decoded['peers'] is Map ? decoded['peers'] : <Object, Object?>{},
           'conversations': decoded['conversations'] is Map ? decoded['conversations'] : <Object, Object?>{},
+          'tracker': decoded['tracker'] is Map ? decoded['tracker'] : <String, Object?>{},
         };
       }
     } catch (_) {
@@ -116,6 +118,20 @@ class StoreService {
     final tmp = File('${file.path}.tmp');
     await tmp.writeAsString(const JsonEncoder.withIndent('  ').convert(_data), flush: true);
     await tmp.rename(file.path);
+  }
+
+  ({String? address, String key}) trackerConfig() {
+    final raw = _data['tracker'];
+    if (raw is! Map<String, Object?>) return (address: null, key: '');
+    return (
+      address: raw['address'] as String?,
+      key: (raw['key'] as String?) ?? '',
+    );
+  }
+
+  Future<void> setTrackerConfig(String? address, String key) async {
+    _data['tracker'] = <String, Object?>{'address': address, 'key': key};
+    await _save();
   }
 
   List<ChatMessage> messages(String conversationId) {

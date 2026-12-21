@@ -75,6 +75,9 @@ class _BootstrapScreenState extends State<BootstrapScreen> {
     final identity = await _identityService.load();
     if (!mounted) return;
     if (identity != null) {
+      final tracker = _store.trackerConfig();
+      _trackerAddrController.text = tracker.address ?? '';
+      _trackerKeyController.text = tracker.key;
       _openChat(identity);
       return;
     }
@@ -92,6 +95,8 @@ class _BootstrapScreenState extends State<BootstrapScreen> {
     setState(() { _loading = true; _error = null; });
     try {
       final identity = await _identityService.create(name);
+      if (!mounted) return;
+      await _store.setTrackerConfig(addr.isEmpty ? null : addr, key);
       if (!mounted) return;
       _openChat(identity, trackerKey: key, trackerAddress: addr.isEmpty ? null : addr);
     } catch (e) {
@@ -136,11 +141,18 @@ class _BootstrapScreenState extends State<BootstrapScreen> {
         ),
         actions: [
           TextButton(
-            onPressed: () {
+            onPressed: () async {
               final key = _trackerKeyController.text.trim();
+              final address = _trackerAddrController.text.trim();
               if (key.isEmpty) return;
+              await _store.setTrackerConfig(address.isEmpty ? null : address, key);
+              if (!context.mounted) return;
               Navigator.of(context).pop();
-              _openChat(identity, trackerKey: key, trackerAddress: _trackerAddrController.text.trim().isEmpty ? null : _trackerAddrController.text.trim());
+              _openChat(
+                identity,
+                trackerKey: key,
+                trackerAddress: address.isEmpty ? null : address,
+              );
             },
             child: const Text('connect', style: TextStyle(color: T.green, fontFamily: 'monospace')),
           ),

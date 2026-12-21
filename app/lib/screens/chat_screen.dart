@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -36,6 +37,8 @@ class _ChatScreenState extends State<ChatScreen> {
   final _scroll = ScrollController();
   final _focus = FocusNode();
   final _dmTarget = TextEditingController();
+  final _trackerAddrEdit = TextEditingController();
+  final _trackerKeyEdit = TextEditingController();
 
   int _tab = 0; // 0=vlan, 1=university, 2=dms
   String? _dmPeer;
@@ -59,6 +62,11 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   void initState() {
     super.initState();
+    final savedTracker = widget.store.trackerConfig();
+    _trackerAddrEdit.text = widget.trackerAddress ?? savedTracker.address ?? '';
+    _trackerKeyEdit.text = widget.trackerPublicId.isEmpty
+        ? savedTracker.key
+        : widget.trackerPublicId;
     _network = NetworkService(
       identity: widget.identity,
       identityService: widget.identityService,
@@ -100,6 +108,8 @@ class _ChatScreenState extends State<ChatScreen> {
     _scroll.dispose();
     _focus.dispose();
     _dmTarget.dispose();
+    _trackerAddrEdit.dispose();
+    _trackerKeyEdit.dispose();
     super.dispose();
   }
 
@@ -313,70 +323,173 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Future<void> _showInfo() async {
-    await showDialog<void>(
+    String? formError;
+    final updated = await showDialog<({String? address, String key})>(
       context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: T.panel,
-        title: const Text('info',
-            style: TextStyle(color: T.fg, fontFamily: 'monospace')),
-        content: SizedBox(
-          width: double.maxFinite,
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _infoLine('status', _status),
-                _infoLine('name', widget.identity.displayName),
-                _infoLine('role', _network.role),
-                _infoLine('subnet', '${_network.subnet}/${_network.prefix}'),
-                _infoLine('broadcast', _network.broadcast),
-                _infoLine('supernode', _network.localSupernodeId ?? '-'),
-                _infoLine('tracker', widget.trackerAddress ?? '-'),
-                const SizedBox(height: 6),
-                const Text('public id',
-                    style: TextStyle(
-                        color: T.dim, fontFamily: 'monospace', fontSize: 11)),
-                const SizedBox(height: 4),
-                SelectableText(widget.identity.publicId,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          backgroundColor: T.panel,
+          title: const Text('info',
+              style: TextStyle(color: T.fg, fontFamily: 'monospace')),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _infoLine('status', _status),
+                  _infoLine('name', widget.identity.displayName),
+                  _infoLine('role', _network.role),
+                  _infoLine('subnet', '${_network.subnet}/${_network.prefix}'),
+                  _infoLine('broadcast', _network.broadcast),
+                  _infoLine('supernode', _network.localSupernodeId ?? '-'),
+                  _infoLine('tracker', widget.trackerAddress ?? '-'),
+                  const SizedBox(height: 12),
+                  const Text('change tracker',
+                      style: TextStyle(
+                          color: T.dim, fontFamily: 'monospace', fontSize: 11)),
+                  const SizedBox(height: 6),
+                  TextField(
+                    controller: _trackerAddrEdit,
                     style: const TextStyle(
-                        color: T.fg, fontFamily: 'monospace', fontSize: 11)),
-                const SizedBox(height: 12),
-                const Text('recent activity',
-                    style: TextStyle(
-                        color: T.dim, fontFamily: 'monospace', fontSize: 11)),
-                const SizedBox(height: 4),
-                for (final line in _log.reversed.take(12).toList().reversed)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 2),
-                    child: Text(line,
-                        style: const TextStyle(
-                            color: T.dim,
-                            fontFamily: 'monospace',
-                            fontSize: 10)),
+                        color: T.fg, fontFamily: 'monospace', fontSize: 12),
+                    cursorColor: T.green,
+                    decoration: const InputDecoration(
+                      labelText: 'address ip:port (blank = discovery)',
+                      labelStyle:
+                          TextStyle(color: T.dim, fontFamily: 'monospace'),
+                      enabledBorder:
+                          OutlineInputBorder(borderSide: BorderSide(color: T.border)),
+                      focusedBorder:
+                          OutlineInputBorder(borderSide: BorderSide(color: T.accent)),
+                      filled: true,
+                      fillColor: T.bg,
+                    ),
                   ),
-              ],
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _trackerKeyEdit,
+                    style: const TextStyle(
+                        color: T.fg, fontFamily: 'monospace', fontSize: 11),
+                    cursorColor: T.green,
+                    maxLines: 3,
+                    decoration: const InputDecoration(
+                      labelText: 'tracker public key (base64)',
+                      labelStyle:
+                          TextStyle(color: T.dim, fontFamily: 'monospace'),
+                      enabledBorder:
+                          OutlineInputBorder(borderSide: BorderSide(color: T.border)),
+                      focusedBorder:
+                          OutlineInputBorder(borderSide: BorderSide(color: T.accent)),
+                      filled: true,
+                      fillColor: T.bg,
+                    ),
+                  ),
+                  if (formError != null) ...[
+                    const SizedBox(height: 6),
+                    Text('! $formError',
+                        style: const TextStyle(
+                            color: T.red, fontFamily: 'monospace', fontSize: 11)),
+                  ],
+                  const SizedBox(height: 12),
+                  const Text('public id',
+                      style: TextStyle(
+                          color: T.dim, fontFamily: 'monospace', fontSize: 11)),
+                  const SizedBox(height: 4),
+                  SelectableText(widget.identity.publicId,
+                      style: const TextStyle(
+                          color: T.fg, fontFamily: 'monospace', fontSize: 11)),
+                  const SizedBox(height: 12),
+                  const Text('recent activity',
+                      style: TextStyle(
+                          color: T.dim, fontFamily: 'monospace', fontSize: 11)),
+                  const SizedBox(height: 4),
+                  for (final line in _log.reversed.take(12).toList().reversed)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 2),
+                      child: Text(line,
+                          style: const TextStyle(
+                              color: T.dim,
+                              fontFamily: 'monospace',
+                              fontSize: 10)),
+                    ),
+                ],
+              ),
             ),
           ),
+          actions: [
+            TextButton(
+              onPressed: () async {
+                final address = _trackerAddrEdit.text.trim();
+                final key = _trackerKeyEdit.text.trim();
+                final addressError = _validateTrackerAddress(address);
+                final keyError = _validateTrackerKey(key);
+                if (addressError != null || keyError != null) {
+                  setDialogState(() => formError = addressError ?? keyError);
+                  return;
+                }
+                final result = (
+                  address: address.isEmpty ? null : address,
+                  key: key,
+                );
+                await widget.store.setTrackerConfig(result.address, result.key);
+                if (context.mounted) Navigator.pop(context, result);
+              },
+              child: const Text('save tracker',
+                  style: TextStyle(color: T.green, fontFamily: 'monospace')),
+            ),
+            TextButton(
+              onPressed: () async {
+                await Clipboard.setData(
+                    ClipboardData(text: widget.identity.publicId));
+                if (context.mounted) Navigator.pop(context);
+                _appendLog('copied public id');
+              },
+              child: const Text('copy id',
+                  style: TextStyle(color: T.cyan, fontFamily: 'monospace')),
+            ),
+            TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('close',
+                    style: TextStyle(color: T.green, fontFamily: 'monospace'))),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () async {
-              await Clipboard.setData(
-                  ClipboardData(text: widget.identity.publicId));
-              if (context.mounted) Navigator.pop(context);
-              _appendLog('copied public id');
-            },
-            child: const Text('copy id',
-                style: TextStyle(color: T.cyan, fontFamily: 'monospace')),
-          ),
-          TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('close',
-                  style: TextStyle(color: T.green, fontFamily: 'monospace'))),
-        ],
       ),
     );
+    if (updated == null || !mounted) return;
+    await Navigator.of(context).pushReplacement(MaterialPageRoute(
+      builder: (_) => ChatScreen(
+        identity: widget.identity,
+        identityService: widget.identityService,
+        store: widget.store,
+        trackerAddress: updated.address,
+        trackerPublicId: updated.key,
+      ),
+    ));
+  }
+
+  String? _validateTrackerAddress(String value) {
+    if (value.isEmpty) return null;
+    final parts = value.split(':');
+    if (parts.length != 2) return 'use ip:port';
+    final port = int.tryParse(parts[1]);
+    if (parts[0].isEmpty || port == null || port < 1 || port > 65535) {
+      return 'use ip:port';
+    }
+    return null;
+  }
+
+  String? _validateTrackerKey(String value) {
+    if (value.isEmpty) return 'tracker public key is required';
+    try {
+      if (base64Decode(value).length != 32) {
+        return 'key must be 32 bytes of base64';
+      }
+    } catch (_) {
+      return 'key must be valid base64';
+    }
+    return null;
   }
 
   Widget _infoLine(String label, String value) {
@@ -438,15 +551,6 @@ class _ChatScreenState extends State<ChatScreen> {
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
               tooltip: 'Back to DMs',
-            )
-          else
-            const Padding(
-              padding: EdgeInsets.only(left: 4, right: 2),
-              child: Text('educhat',
-                  style: TextStyle(
-                      color: T.green,
-                      fontWeight: FontWeight.w700,
-                      fontFamily: 'monospace')),
             ),
           const SizedBox(width: 8),
           Expanded(

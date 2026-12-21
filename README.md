@@ -6,80 +6,98 @@
 ![C++](https://img.shields.io/badge/C%2B%2B-181717?style=flat-square&logo=cplusplus&logoColor=white)
 ![ESP32](https://img.shields.io/badge/ESP32-181717?style=flat-square&logo=espressif&logoColor=white)
 
-A university-wide chat and file transfer application that runs on eduroam, bypassing the need to connect to the internet and providing extremely fast data transfer speeds
+LAN chat and file sharing with no central server. Devices register with a tracker, learn each other's addresses, and communicate directly over UDP/TCP. The tracker is RAM-only and keeps no chat history.
 
-## Prototypes
+## Features
 
-### Desktop Python client (`src/educhat`)
+- VLAN and university group chat
+- Direct messages with online presence check
+- File transfer over TCP (up to 200 MB)
+- Signed packets (Ed25519) and encrypted DM payloads (X25519 + XChaCha20-Poly1305)
+- Tracker registration, lookup, supernode relay, and recovery flow
+- Terminal Python client, Flutter app, and ESP32 tracker firmware
 
-Terminal UI built with `rich` and `asyncio`. Implements registration, VLAN/university chat, supernode relay, tracker reset, DMs, file transfer over TCP 5002, history catch-up, and inventory/NACK recovery.
+## Flutter app
 
-Run:
-```
+<p align="center">
+  <img src="docs/flutter-signup.png" alt="EduChat Flutter app" width="360" />
+</p>
+
+The Flutter client uses a terminal-style UI with tabs for VLAN, University, and DMs. Tap a username in chat to open a DM action.
+
+## Run
+
+Full run instructions are in [`run.md`](run.md).
+
+### Host the tracker (Python)
+
+The terminal client and Flutter app both need a running tracker and its public key.
+
+```bash
 cd /home/xyzbolt/Code/EduChat
 pip install -r requirements.txt
-PYTHONPATH=src python -m educhat --tracker 10.7.42.9:5000 --tracker-key-file tracker.key
+PYTHONPATH=src python -m educhat.tracker --data-dir ./tracker-data --bind 0.0.0.0 --port 5000
 ```
 
-Options:
-- `--data-dir` application state directory
-- `--tracker` tracker address as `ip:port`
-- `--tracker-key` or `--tracker-key-file` base64 Ed25519 tracker public key
-- `--port` local UDP port (default 5001)
-- `--tcp-port` local TCP bulk port (default 5002)
+The tracker prints its public key on startup:
 
-Run the test suite:
-```
-PYTHONPATH=src python -m unittest discover -s src/tests -t src
+```text
+tracker running on UDP 5000
+tracker public key: <base64-ed25519-public-key>
 ```
 
-### Flutter app (`app/`)
+Keep the tracker process running. Pass that public key to clients with `--tracker-key` (or paste it into the Flutter app).
 
-Terminal-like Flutter UI inspired by `~/.config/aether/theme/colors.toml`. Supports signup, tracker lookup, presence probe, DMs, file offers, and the group chat channels.
+### Run the terminal client
 
-Run:
+```bash
+cd /home/xyzbolt/Code/EduChat
+PYTHONPATH=src python -m educhat --tracker <tracker-ip>:5000 --tracker-key "<tracker-public-key>"
 ```
-cd app
+
+Useful options: `--data-dir`, `--tracker-key-file`, `--port`, `--tcp-port`.
+
+### Run the Flutter app
+
+```bash
+cd /home/xyzbolt/Code/EduChat/app
 flutter pub get
-flutter run -d linux
+flutter run -d <device-id>
 ```
 
-Checks and builds:
-```
-flutter analyze lib
-flutter test
-flutter build linux --debug
-flutter build apk --debug
-```
+On first launch, enter a display name, the tracker public key, and the tracker address (`ip:port`). For Android emulator, use the host-reachable address (commonly `10.0.2.2:5000` when the tracker runs on the host).
 
-### ESP32 tracker firmware (`firmware/tracker`)
+### Run the ESP32 tracker
 
-RAM-only ESP32 tracker. Registers devices, assigns one supernode per subnet, answers lookups, runs on-demand elections, broadcasts `tracker-reset` on boot, and paces signed `supernode-update` chunks.
-
-Build with PlatformIO:
-```
-cd firmware/tracker
+```bash
+cd /home/xyzbolt/Code/EduChat/firmware/tracker
 pio run -e esp32dev -t upload
 ```
 
-Provision through environment variables or a PlatformIO `.env`:
-```
-WIFI_SSID=...
-WIFI_PASSWORD=...
-WIFI_EAP_IDENTITY=
-WIFI_EAP_USERNAME=
-WIFI_EAP_PASSWORD=
-TRACKER_SIGNING_PRIVATE_KEY_B64=<base64 32-byte Ed25519 private key>
+Set `WIFI_SSID`, `WIFI_PASSWORD`, and `TRACKER_SIGNING_PRIVATE_KEY_B64` before building. The derived public key must match the key configured in clients.
+
+### Legacy scripts
+
+```bash
+cd /home/xyzbolt/Code/EduChat/scripts
+python educhat_tracker.py
+python educhat_device.py
 ```
 
-The tracker public key must match the key pinned in every client.
+The old PySide6 demo remains in `scripts/desktop_frontend/`:
+
+```bash
+cd /home/xyzbolt/Code/EduChat/scripts/desktop_frontend
+pip install PySide6 psutil
+python educhat_desktop.py --demo
+```
 
 ## Ports
 
 | Port | Protocol | Use |
 |------|----------|-----|
 | 5000 | UDP | Tracker |
-| 5001 | UDP | Chat / group messages |
+| 5001 | UDP | Chat |
 | 5002 | TCP | File transfer and history |
 
 ## Limits
@@ -92,11 +110,11 @@ The tracker public key must match the key pinned in every client.
 | DM text | 384 UTF-8 bytes |
 | File transfer | 200 MB |
 
-## Specs
+## Project layout
 
-`build/` holds the canonical design documents:
-- `packets.md` — wire contract and packet types
-- `client.md` — node and supernode behavior
-- `tracker.md` — ESP32 tracker behavior
-- `todo.md` — phased implementation checklist
-- `Tests.md` — verified behavior and how to reproduce each item
+- `src/educhat/` — Python tracker and terminal client
+- `app/` — Flutter client
+- `firmware/tracker/` — ESP32 tracker firmware
+- `scripts/` — legacy prototypes and network test helpers
+- `build/` — protocol/spec documents
+- `Tests.md` — test notes and reproduction commands

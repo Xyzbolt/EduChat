@@ -138,7 +138,7 @@
 - [x] Create the Flutter project using the `app/` tree in Structure.md (0767f85)
 - [ ] Use the `isar_community` 3.3.x ISAR fork and the collections in client.md (client.md, Local Storage)
 - [ ] Implement sign-up with username, bio, and optional avatar
-- [ ] Implement the group chat, DM list, DM request, and DM screens (Structure.md, Program Flow)
+- [ ] Implement the group chat, DM list, DM request, and DM screens (Structure.md, Program Flow) — tab UI and tappable username DM action added in 4e3e0ad; DM request screen and native service still pending
 - [ ] Implement the native Kotlin foreground service for sockets (client.md, Android Constraints)
 - [ ] Implement the `MethodChannel` command path and `EventChannel` packet path with a 512-packet queue (Structure.md, Planned Android App)
 - [ ] Implement the `ConnectivityManager` callback and re-register on prefix changes (client.md, Android Constraints)
@@ -148,7 +148,7 @@
 - [ ] Request and verify all permissions in client.md
 - [x] Remove every heartbeat or presence timer from the client (client.md, Roles) (d213afa, f6b8c3f)
 - [ ] Persist state across app restart and reconnect on resume — Dart state persists; a lifecycle resume hook is not wired
-- [ ] Test foreground and background packet reception (Tests.md, Android) — needs a device
+- [ ] Test foreground and background packet reception (Tests.md, Android) — needs a device; emulator graphics crash avoided by disabling Impeller in 273f399
 
 # Phase 9 - ESP32 Tracker
 ---
@@ -174,7 +174,7 @@
 - [ ] Run a two-VLAN demo with at least one supernode per VLAN
 - [ ] Verify the four README features plus tracker discovery: local chat, university chat, DMs, files
 - [ ] Verify a tracker reboot and recovery without flash or heartbeats
-- [ ] Write a user setup guide (tracker address, Wi-Fi, permissions)
+- [ ] Write a user setup guide (tracker address, Wi-Fi, permissions) — tracker/Wi-Fi/emulator guidance in a094926; permissions checklist still pending
 - [ ] Tag v1.0.0
 
 # Deferred

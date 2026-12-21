@@ -80,7 +80,7 @@ When the app opens:
 3. Enter the tracker address as `ip:port` (for an Android emulator, use the host machine address reachable from the emulator, commonly `10.0.2.2:5000` when the tracker runs on the host).
 4. Tap `create identity`.
 
-The app has three tabs: VLAN, University, and DMs. DMs require the peer's public ID (shown in the status dialog).
+The app has three tabs: VLAN, University, and DMs. DMs require the peer's public ID (shown in the status dialog). The tracker address and public key can be changed later from the info panel; saving reconnects with the new tracker.
 
 If the emulator exits with `Lost connection to device`, start the debug run with Impeller disabled:
 

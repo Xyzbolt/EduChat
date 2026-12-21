@@ -281,6 +281,12 @@
 - [ ] A `history-response` up to 1 MB is forwarded to Dart as one event
   - How: generate a valid 1 MB history response and confirm Dart receives one complete event.
 
+## UI:
+- [x] The info panel changes the tracker address and reconnects (Flutter, 2026-12-21)
+  - How: open the app, tap the info icon, edit `address ip:port`, tap `save tracker`, then reopen info. The `tracker` line shows the new address and registration starts again. Verified on `emulator-5554` by changing `10.0.2.2:5000` to `10.0.2.3:5000`.
+- [x] The chat header no longer shows the `educhat` label (Flutter, 2026-12-21)
+  - How: build and launch the app, inspect the top bar; it starts with the active conversation title and the info button only. Verified on `emulator-5554`.
+
 
 # ESP-32
 ---

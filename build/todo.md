@@ -147,6 +147,7 @@
 - [ ] Acquire `MulticastLock` and handle network changes (client.md, Android Constraints)
 - [ ] Request and verify all permissions in client.md
 - [x] Remove every heartbeat or presence timer from the client (client.md, Roles) (d213afa, f6b8c3f)
+- [x] Change tracker address/key from the in-app info panel (Structure.md, Program Flow) (3bf1a04)
 - [ ] Persist state across app restart and reconnect on resume — Dart state persists; a lifecycle resume hook is not wired
 - [ ] Test foreground and background packet reception (Tests.md, Android) — needs a device; emulator graphics crash avoided by disabling Impeller in 273f399
 
@@ -174,7 +175,7 @@
 - [ ] Run a two-VLAN demo with at least one supernode per VLAN
 - [ ] Verify the four README features plus tracker discovery: local chat, university chat, DMs, files
 - [ ] Verify a tracker reboot and recovery without flash or heartbeats
-- [ ] Write a user setup guide (tracker address, Wi-Fi, permissions) — tracker/Wi-Fi/emulator guidance in a094926; permissions checklist still pending
+- [ ] Write a user setup guide (tracker address, Wi-Fi, permissions) — tracker/Wi-Fi/emulator guidance in a094926, in-app tracker changes in 1bce8b3; permissions checklist still pending
 - [ ] Tag v1.0.0
 
 # Deferred

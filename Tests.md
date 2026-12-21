@@ -286,6 +286,8 @@
   - How: open the app, tap the info icon, edit `address ip:port`, tap `save tracker`, then reopen info. The `tracker` line shows the new address and registration starts again. Verified on `emulator-5554` by changing `10.0.2.2:5000` to `10.0.2.3:5000`.
 - [x] The chat header no longer shows the `educhat` label (Flutter, 2026-12-21)
   - How: build and launch the app, inspect the top bar; it starts with the active conversation title and the info button only. Verified on `emulator-5554`.
+- [x] The release APK is smaller than the debug APK and installs (Flutter, 2026-12-21)
+  - How: run `flutter build apk --release --split-per-abi`; debug APK is ~185 MB, universal release ~50 MB, x86_64 release ~19 MB. Install `app-x86_64-release.apk` with `adb install -r` and confirm the app opens. Verified on `emulator-5554`.
 
 
 # ESP-32
